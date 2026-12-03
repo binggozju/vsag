@@ -57,7 +57,9 @@ namespace vsag {
 namespace {
 
 FilterPtr
-lease_serial_filter(const FilterPtr& filter, std::unique_ptr<ConcurrentFilterLease>& lease) {
+lease_serial_filter(const FilterPtr& filter,
+                    std::unique_ptr<ConcurrentFilterLease>& lease,
+                    const std::shared_ptr<SearchExecutionContext>& resources) {
     const auto* provider =
         filter ? dynamic_cast<const ConcurrentFilterProvider*>(filter.get()) : nullptr;
     if (provider == nullptr) {
@@ -67,6 +69,7 @@ lease_serial_filter(const FilterPtr& filter, std::unique_ptr<ConcurrentFilterLea
     const bool valid_lease =
         lease != nullptr and lease->evaluators.size() == 1 and lease->evaluators[0] != nullptr;
     CHECK_ARGUMENT(valid_lease, "SINDI_V2 serial filter evaluator unavailable");
+    lease = ObserveSindiFilterLease(std::move(lease), resources);
     return lease->evaluators[0];
 }
 
@@ -960,6 +963,10 @@ SINDIV2::knn_search(const DatasetPtr& query,
     partition_state.clear_window_scratch = true;
     if (partition_eligible and search_param.parallel_rerank_reads) {
         execution.rerank_execution.resources = search_resources_.get();
+        if (search_resources_->reads != nullptr) {
+            execution.rerank_execution.isolated = true;
+            execution.rerank_execution.io_workers = search_resources_->reads->workers;
+        }
         execution.rerank_execution.requested = search_param.window_parallelism;
         execution.rerank_execution.profile_search = execution.enabled;
         execution.rerank_execution.profile_cpu = execution.profile_cpu;
@@ -978,7 +985,7 @@ SINDIV2::knn_search(const DatasetPtr& query,
     // and keeps that lease alive until result processing has completed.
     std::unique_ptr<ConcurrentFilterLease> serial_lease;
     const auto serial_filter =
-        partition_eligible ? filter : lease_serial_filter(filter, serial_lease);
+        partition_eligible ? filter : lease_serial_filter(filter, serial_lease, search_resources_);
     inner_param.is_inner_id_allowed =
         map_filter(partition_eligible
                        ? filter
@@ -1438,7 +1445,7 @@ SINDIV2::RangeSearch(const DatasetPtr& query,
         inner_param.time_cost->SetThreshold(search_param.timeout_ms);
     }
     std::unique_ptr<ConcurrentFilterLease> serial_lease;
-    const auto serial_filter = lease_serial_filter(filter, serial_lease);
+    const auto serial_filter = lease_serial_filter(filter, serial_lease, search_resources_);
     auto filter_callback_remaining =
         filter != nullptr and search_param.filter_callback_limit > 0
             ? std::make_shared<uint64_t>(search_param.filter_callback_limit)
@@ -1615,7 +1622,8 @@ SINDIV2::SearchWithRequest(const SearchRequest& request) const {
     std::unique_ptr<ConcurrentFilterLease> serial_lease;
     auto serial_request = request;
     if (filter_enabled) {
-        serial_request.filter_ = lease_serial_filter(request.filter_, serial_lease);
+        serial_request.filter_ =
+            lease_serial_filter(request.filter_, serial_lease, search_resources_);
     }
     auto reasoning_ctx = this->PrepareReasoningContext(
         serial_request, sparse_query, search_allocator, is_range, filter_enabled);

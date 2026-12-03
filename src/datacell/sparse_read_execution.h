@@ -20,6 +20,13 @@ struct SparseReadExecution {
     uint64_t admission_ns{0};
     uint64_t wait_ns{0};
     uint64_t read_sum_ns{0};
+    // All timing fields are invocation-owned; worker writes use distinct slots.
+    bool isolated{false};
+    uint32_t io_workers{0};
+    uint32_t denied_helpers{0};
+    uint64_t queue_sum_ns{0};
+    uint64_t queue_max_ns{0};
+    uint64_t read_max_ns{0};
     uint64_t worker_cpu_ns{0};
     bool worker_cpu_available{true};
 };

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "datacell/sindi_search_term_datacell.h"
+#include "impl/searcher/search_execution_context.h"
 #include "json_types.h"
 #include "query_context.h"
 #include "vsag/concurrent_filter.h"
@@ -66,6 +67,7 @@ struct SindiParallelPlan {
 };
 
 struct SindiSlotStatistics {
+    uint64_t prepare_ns{0};
     uint64_t computed{0};
     uint64_t attempted{0};
     uint64_t consumed{0};
@@ -95,6 +97,13 @@ struct SindiParallelStatistics {
     uint64_t slot_prepare_ns{0};
     uint64_t wait_ns{0};
     uint64_t merge_ns{0};
+    uint32_t admission_maximum{0};
+    uint32_t first_filter_slots{0};
+    bool pool_missing{false};
+    bool pool_inline{false};
+    bool filter_limited{false};
+    SearchExecutionAdmission first_cpu;
+    uint32_t completed_extra{0};
     std::vector<SindiSlotStatistics> slots;
     std::vector<SindiPartitionStatistics> partitions;
 };
@@ -126,6 +135,11 @@ struct SindiParallelState {
     uint32_t execution_limit{16};
     uint32_t granted{0};
     uint32_t filter_slots{0};
+    bool fair_execution{false};
+    uint32_t helper_launches{0};
+    uint64_t helper_deferrals{0};
+    std::atomic<uint32_t> helper_yields{0};
+    uint64_t caller_wait_ns{0};
     bool profile_cpu{false};
     bool worker_cpu_available{true};
     uint64_t worker_cpu_ns{0};
@@ -136,6 +150,12 @@ struct SindiParallelState {
     Clock::time_point deadline{Clock::time_point::max()};
     SindiParallelPlan plan;
 };
+
+// Keep filter-return events visible to cooperative searches sharing this resource.
+// With no cooperative resources the original lease is returned unchanged.
+std::unique_ptr<ConcurrentFilterLease>
+ObserveSindiFilterLease(std::unique_ptr<ConcurrentFilterLease> lease,
+                        const std::shared_ptr<SearchExecutionContext>& resources);
 
 struct SindiCpuTime;
 std::string

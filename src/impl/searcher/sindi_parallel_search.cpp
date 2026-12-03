@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -16,6 +17,7 @@
 
 #include "impl/allocator/safe_allocator.h"
 #include "impl/searcher/search_execution_context.h"
+#include "search_execution_demand.h"
 #include "sindi_cpu_timer.h"
 #include "vsag_exception.h"
 
@@ -82,6 +84,28 @@ private:
     mutable uint32_t checks_{0};
 };
 
+// Caller leases can outlive the partition phase (for example during rerank).
+// Returning that filter must wake demands even if no CPU token returns with it.
+class NotifyingFilterLease final : public ConcurrentFilterLease {
+public:
+    NotifyingFilterLease(std::unique_ptr<ConcurrentFilterLease> lease,
+                         std::weak_ptr<SearchExecutionContext> resources)
+        : lease_(std::move(lease)), resources_(std::move(resources)) {
+        evaluators = lease_->evaluators;
+    }
+    ~NotifyingFilterLease() override {
+        evaluators.clear();
+        lease_.reset();
+        if (auto resources = resources_.lock()) {
+            resources->NotifyCapacity();
+        }
+    }
+
+private:
+    std::unique_ptr<ConcurrentFilterLease> lease_;
+    std::weak_ptr<SearchExecutionContext> resources_;
+};
+
 struct Partition {
     Partition(uint64_t begin, uint64_t end, uint64_t capacity, Allocator* allocator)
         : cursor(begin),
@@ -108,10 +132,18 @@ struct Slot {
     Vector<float> dists;
     SindiQueryContext context;
     FilterPtr filter;
-    SindiCpuTime cpu;
 };
 
 }  // namespace
+
+std::unique_ptr<ConcurrentFilterLease>
+ObserveSindiFilterLease(std::unique_ptr<ConcurrentFilterLease> lease,
+                        const std::shared_ptr<SearchExecutionContext>& resources) {
+    if (!lease || !resources || !resources->fair_backfill) {
+        return lease;
+    }
+    return std::make_unique<NotifyingFilterLease>(std::move(lease), resources);
+}
 
 std::string
 SindiExecutionStatistics(JsonType&& json,
@@ -127,6 +159,12 @@ SindiExecutionStatistics(JsonType&& json,
         json["sindi_requested_slots"].SetUint64(parallel->requested);
         json["sindi_resources_ready"].SetBool(parallel->resources != nullptr);
         json["sindi_granted_slots"].SetUint64(parallel->granted);
+        if (parallel->fair_execution) {
+            json["sindi_fair_backfill"].SetBool(true);
+            json["sindi_helper_launches"].SetUint64(parallel->helper_launches);
+            json["sindi_helper_yields"].SetUint64(parallel->helper_yields.load());
+            json["sindi_helper_deferrals"].SetUint64(parallel->helper_deferrals);
+        }
         json["sindi_filter_slots"].SetUint64(parallel->filter_slots);
         json["sindi_cpu_slots"].SetUint64(
             parallel->resources != nullptr ? parallel->resources->slots : 0);
@@ -256,9 +294,18 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
     SearchExecutionReservation reservation(shared);
     auto maximum = static_cast<uint32_t>(
         std::min({uint64_t(state.requested), groups, uint64_t(state.execution_limit)}));
-    if (not shared.pool or shared.pool->RequiresInlineExecution()) {
+    const bool pool_missing = not shared.pool;
+    const bool pool_inline = not pool_missing and shared.pool->RequiresInlineExecution();
+    if (diagnostics != nullptr) {
+        diagnostics->admission_maximum = maximum;
+        diagnostics->pool_missing = pool_missing;
+        diagnostics->pool_inline = pool_inline;
+    }
+    if (pool_missing or pool_inline) {
         maximum = 1;
     }
+    const bool fair = shared.fair_backfill && !pool_missing && !pool_inline;
+    state.fair_execution = fair;
     auto& lease = state.lease;
     const auto* provider =
         state.user_filter ? dynamic_cast<const ConcurrentFilterProvider*>(state.user_filter.get())
@@ -267,19 +314,53 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
     CHECK_ARGUMENT(independent_filters, "SINDI parallel search requires independent filters");
     {
         QueryProfileTimer admission_timer(profile_search ? &diagnostics->admission_ns : nullptr);
+        bool first_admission = true;
         for (;;) {
             if (state.user_filter) {
-                lease = provider->TryLease(maximum);
+                lease = provider->TryLease(fair ? 1 : maximum);
                 const bool valid_filter_lease = lease != nullptr and
                                                 not lease->evaluators.empty() and
-                                                lease->evaluators.size() <= maximum;
+                                                lease->evaluators.size() <= (fair ? 1 : maximum);
                 CHECK_ARGUMENT(valid_filter_lease, "SINDI parallel filter resources unavailable");
-                maximum = static_cast<uint32_t>(lease->evaluators.size());
+                const auto filter_slots = static_cast<uint32_t>(lease->evaluators.size());
+                if (first_admission and diagnostics != nullptr) {
+                    diagnostics->first_filter_slots = filter_slots;
+                    diagnostics->filter_limited = !fair && filter_slots < maximum;
+                }
+                if (!fair) {
+                    maximum = filter_slots;
+                }
                 if (state.filter_slots == 0) {
-                    state.filter_slots = maximum;
+                    state.filter_slots = filter_slots;
+                }
+                if (fair) {
+                    lease =
+                        std::make_unique<NotifyingFilterLease>(std::move(lease), state.resources);
                 }
             }
-            reservation.extra = shared.TryReserve(maximum - 1);
+            if (fair) {
+                state.granted = maximum;
+                if (diagnostics != nullptr) {
+                    std::lock_guard<std::mutex> lock(shared.mutex);
+                    const auto available = shared.slots > shared.callers + shared.busy
+                                               ? shared.slots - shared.callers - shared.busy
+                                               : 0;
+                    diagnostics->first_cpu = {
+                        true,
+                        shared.slots,
+                        shared.limit,
+                        shared.callers,
+                        shared.busy,
+                        available,
+                        maximum - 1,
+                        std::min({maximum - 1, shared.limit - shared.busy, available})};
+                }
+                break;  // Helpers acquire their own filter only after CPU admission.
+            }
+            reservation.extra = shared.TryReserve(
+                maximum - 1,
+                first_admission and diagnostics != nullptr ? &diagnostics->first_cpu : nullptr);
+            first_admission = false;
             state.granted = reservation.extra + 1;
             if (state.granted == maximum or not lease) {
                 break;
@@ -297,10 +378,13 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
         diagnostics->slots.resize(state.granted);
         diagnostics->partitions.resize(groups);
     }
-    std::vector<std::unique_ptr<Slot>> slots;
+    std::vector<std::unique_ptr<Slot>> slots(state.granted);
     {
         QueryProfileTimer prepare_timer(profile_search ? &diagnostics->slot_prepare_ns : nullptr);
         for (uint32_t i = 0; i < state.granted; ++i) {
+            if (fair && i != 0) {
+                continue;
+            }
             FilterPtr filter;
             if (lease) {
                 CHECK_ARGUMENT(lease->evaluators[i] != nullptr, "null parallel evaluator");
@@ -310,8 +394,8 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
                     diagnostics != nullptr ? &diagnostics->slots[i] : nullptr,
                     profile_search);
             }
-            slots.emplace_back(std::make_unique<Slot>(request, state.map_filter(filter)));
-            slots.back()->context.profile_work = profile_search;
+            slots[i] = std::make_unique<Slot>(request, state.map_filter(filter));
+            slots[i]->context.profile_work = profile_search;
         }
     }
     auto heap_allocator = SafeAllocator::FactoryDefaultAllocator();
@@ -325,20 +409,103 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
         ready.push_back(i);
     }
     std::mutex queue_mutex;
-    auto run = [&](uint32_t id) {
+    std::condition_variable work_changed;
+    uint32_t active_parts = 0;
+    std::unique_ptr<SearchExecutionDemand> demand;
+    std::vector<SindiCpuTime> slot_cpu(state.profile_cpu ? state.granted : 0);
+    std::vector<uint8_t> cpu_seen(slot_cpu.size(), 0);
+    auto run = [&](uint32_t id, const FilterPtr& evaluator = {}) {
+        SearchExecutionWorkerCompletion completion(id != 0 && !fair ? &reservation : nullptr);
         // Slot zero is already included in the calling thread's CPU timer.
-        SindiCpuTimer cpu_timer(state.profile_cpu and id != 0, slots[id]->cpu);
+        SindiCpuTime sample;
+        struct AccumulateCpu {
+            SindiCpuTime* total;
+            uint8_t* seen;
+            SindiCpuTime& sample;
+            ~AccumulateCpu() {
+                if (!total) {
+                    return;
+                }
+                if (!*seen) {
+                    *total = sample;
+                    *seen = 1;
+                } else {
+                    total->available = total->available && sample.available;
+                    total->nanoseconds += sample.nanoseconds;
+                }
+            }
+        } accumulate{state.profile_cpu && id != 0 ? &slot_cpu[id] : nullptr,
+                     state.profile_cpu && id != 0 ? &cpu_seen[id] : nullptr,
+                     sample};
+        SindiCpuTimer cpu_timer(state.profile_cpu && id != 0, sample);
+        struct StopDemand {
+            SindiParallelState& state;
+            std::unique_ptr<SearchExecutionDemand>& demand;
+            std::mutex& mutex;
+            std::condition_variable& changed;
+            ~StopDemand() {
+                if (demand &&
+                    state.stop.load(std::memory_order_relaxed) != SindiParallelState::Stop::NONE) {
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        demand->UpdateReady(false);
+                    }
+                    changed.notify_all();
+                }
+            }
+        } stop_demand{state, demand, queue_mutex, work_changed};
         try {
+            if (fair && id != 0) {
+                {
+                    std::lock_guard<std::mutex> lock(queue_mutex);
+                    if (ready.empty() || state.Stopped()) {
+                        return;
+                    }
+                }
+                QueryProfileTimer prepare(profile_search ? &diagnostics->slots[id].prepare_ns
+                                                         : nullptr);
+                FilterPtr filter;
+                if (evaluator) {
+                    filter = std::make_shared<BudgetedFilter>(
+                        evaluator,
+                        state,
+                        diagnostics != nullptr ? &diagnostics->slots[id] : nullptr,
+                        profile_search);
+                }
+                auto mapped = state.map_filter(filter);
+                if (!slots[id]) {
+                    slots[id] = std::make_unique<Slot>(request, std::move(mapped));
+                } else {
+                    slots[id]->filter = std::move(mapped);
+                }
+                slots[id]->context.profile_work = profile_search;
+            }
             auto& slot = *slots[id];
             while (not state.Stopped()) {
                 uint32_t shard;
                 {
-                    std::lock_guard<std::mutex> lock(queue_mutex);
-                    if (ready.empty()) {
+                    std::unique_lock<std::mutex> lock(queue_mutex);
+                    if (fair && id == 0 && ready.empty() && active_parts != 0) {
+                        QueryProfileTimer caller_wait(profile_search ? &state.caller_wait_ns
+                                                                     : nullptr);
+                        work_changed.wait_until(lock, state.deadline, [&] {
+                            return !ready.empty() || active_parts == 0 || state.Stopped();
+                        });
+                    }
+                    if (ready.empty() || (fair && state.Stopped())) {
+                        if (demand) {
+                            demand->UpdateReady(false);
+                        }
                         break;
                     }
                     shard = ready.front();
                     ready.pop_front();
+                    if (fair) {
+                        ++active_parts;
+                    }
+                    if (demand) {
+                        demand->UpdateReady(!ready.empty());
+                    }
                 }
                 auto& part = partitions[shard];
                 {
@@ -446,9 +613,25 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
                         ++part.cursor;
                     }
                 }
-                if (part.cursor < part.end and not state.Stopped()) {
+                {
                     std::lock_guard<std::mutex> lock(queue_mutex);
-                    ready.push_back(shard);
+                    if (part.cursor < part.end and not state.Stopped()) {
+                        ready.push_back(shard);
+                    }
+                    if (fair) {
+                        --active_parts;
+                    }
+                    if (demand) {
+                        demand->UpdateReady(!ready.empty() && !state.Stopped());
+                    }
+                }
+                if (fair) {
+                    work_changed.notify_all();
+                    shared.NotifyCapacity();
+                    if (id != 0 && demand->ShouldYield()) {
+                        ++state.helper_yields;
+                        break;
+                    }
                 }
             }
         } catch (...) {
@@ -459,14 +642,121 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
     std::vector<std::future<void>> futures;
     futures.reserve(state.granted - 1);
     std::exception_ptr failure;
+    std::exception_ptr submit_failure;
+    std::mutex futures_mutex;
+    std::mutex failure_mutex;
+    std::atomic<uint32_t> helpers{0};
+    std::atomic<uint32_t> peak{1};
+    std::atomic<uint32_t> completed_helpers{0};
+    std::atomic<uint32_t> active_filters{state.user_filter ? 1U : 0U};
+    std::atomic<uint32_t> peak_filters{active_filters.load()};
     try {
-        for (uint32_t i = 1; i < state.granted; ++i) {
-            futures.push_back(shared.pool->GeneralEnqueue(run, i));
+        if (fair) {
+            demand = std::make_unique<SearchExecutionDemand>(
+                state.resources,
+                state.granted,
+                [&](uint32_t id, std::shared_ptr<SearchExecutionPermit> permit) {
+                    std::unique_ptr<ConcurrentFilterLease> helper_lease;
+                    if (provider) {
+                        helper_lease = provider->TryLease(1);
+                        if (!helper_lease) {
+                            return false;
+                        }
+                        const bool valid_helper_lease = helper_lease->evaluators.size() == 1 &&
+                                                        helper_lease->evaluators[0] != nullptr;
+                        CHECK_ARGUMENT(valid_helper_lease, "invalid helper filter lease");
+                    }
+                    std::lock_guard<std::mutex> lock(futures_mutex);
+                    // Allocate the future slot before accepting a borrowed-state task.
+                    futures.emplace_back();
+                    auto active = helpers.fetch_add(1) + 2;
+                    auto previous = peak.load();
+                    while (active > previous && !peak.compare_exchange_weak(previous, active)) {
+                    }
+                    const bool has_filter = helper_lease != nullptr;
+                    if (has_filter) {
+                        auto filters = active_filters.fetch_add(1) + 1;
+                        auto high = peak_filters.load();
+                        while (filters > high &&
+                               !peak_filters.compare_exchange_weak(high, filters)) {
+                        }
+                    }
+                    try {
+                        futures.back() = shared.pool->GeneralEnqueue(
+                            [&,
+                             id,
+                             permit = std::move(permit),
+                             lease = std::move(helper_lease)]() mutable {
+                                struct Done {
+                                    std::shared_ptr<SearchExecutionPermit> permit;
+                                    std::unique_ptr<ConcurrentFilterLease> lease;
+                                    std::unique_ptr<Slot>& slot;
+                                    std::atomic<uint32_t>& filters;
+                                    std::atomic<uint32_t>& helpers;
+                                    std::atomic<uint32_t>& completed;
+                                    ~Done() {
+                                        if (slot) {
+                                            slot->filter.reset();
+                                        }
+                                        if (lease) {
+                                            lease.reset();
+                                            --filters;
+                                        }
+                                        --helpers;
+                                        ++completed;
+                                        permit->Release();
+                                    }
+                                } done{permit,
+                                       std::move(lease),
+                                       slots[id],
+                                       active_filters,
+                                       helpers,
+                                       completed_helpers};
+                                run(id, done.lease ? done.lease->evaluators[0] : FilterPtr{});
+                            });
+                    } catch (...) {
+                        if (has_filter) {
+                            --active_filters;
+                        }
+                        --helpers;
+                        futures.pop_back();
+                        throw;
+                    }
+                    return true;
+                },
+                [&](std::exception_ptr error) {
+                    {
+                        std::lock_guard<std::mutex> lock(failure_mutex);
+                        if (!submit_failure) {
+                            submit_failure = std::move(error);
+                        }
+                    }
+                    state.RequestStop(SindiParallelState::Stop::ERROR);
+                    {
+                        std::lock_guard<std::mutex> lock(queue_mutex);
+                    }
+                    work_changed.notify_all();
+                });
+            demand->SetReady(!ready.empty());
+        } else {
+            for (uint32_t i = 1; i < state.granted; ++i) {
+                futures.push_back(shared.pool->GeneralEnqueue(run, i));
+            }
         }
         run(0);
     } catch (...) {
         state.RequestStop(SindiParallelState::Stop::ERROR);
         failure = std::current_exception();
+    }
+    if (demand) {
+        demand->Close();  // No more submit callbacks can mutate futures.
+    }
+    if (!failure && demand) {
+        failure = demand->GetFailure();
+    }
+    if (!failure) {
+        std::lock_guard<std::mutex> lock(failure_mutex);
+        failure = submit_failure;
     }
     const auto wait_start =
         profile_search ? SindiParallelState::Clock::now() : SindiParallelState::Clock::time_point{};
@@ -484,14 +774,30 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
                                    SindiParallelState::Clock::now() - wait_start)
                                    .count();
     }
-    for (uint32_t i = 0; i < state.granted; ++i) {
-        if (request.statistics != nullptr and
-            slots[i]->context.has_untracked_approximate_evaluations) {
+    if (fair) {
+        state.granted = peak.load();
+        state.helper_launches = completed_helpers.load();
+        state.filter_slots = peak_filters.load();
+        state.helper_deferrals = demand ? demand->DeferredCount() : 0;
+    }
+    if (diagnostics != nullptr) {
+        diagnostics->completed_extra = fair ? completed_helpers.load() : reservation.completed;
+        if (fair) {
+            diagnostics->filter_limited = state.helper_deferrals != 0;
+        }
+    }
+    for (const auto& slot : slots) {
+        if (!slot) {
+            continue;
+        }
+        if (request.statistics != nullptr and slot->context.has_untracked_approximate_evaluations) {
             request.statistics->complete.store(false, std::memory_order_relaxed);
         }
-        if (state.profile_cpu and i != 0) {
-            state.worker_cpu_available = state.worker_cpu_available and slots[i]->cpu.available;
-            state.worker_cpu_ns += slots[i]->cpu.nanoseconds;
+    }
+    for (uint64_t i = 1; i < slot_cpu.size(); ++i) {
+        if (cpu_seen[i] != 0) {
+            state.worker_cpu_available = state.worker_cpu_available && slot_cpu[i].available;
+            state.worker_cpu_ns += slot_cpu[i].nanoseconds;
         }
     }
     if (diagnostics != nullptr) {

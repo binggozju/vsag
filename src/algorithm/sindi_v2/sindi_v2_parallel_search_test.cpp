@@ -3,16 +3,20 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <numeric>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -25,6 +29,7 @@
 #include "io/memory_block_io/memory_block_io_parameter.h"
 #include "io/memory_io/memory_io_parameter.h"
 #include "unittest.h"
+#include "vsag/engine.h"
 #include "vsag_exception.h"
 
 using namespace vsag;
@@ -33,6 +38,7 @@ namespace {
 struct FilterCounters {
     std::atomic<uint64_t> calls{0};
     std::atomic<uint32_t> leases{0};
+    std::atomic<uint32_t> acquired{0};
 };
 
 class PredicateFilter final : public Filter {
@@ -80,6 +86,7 @@ public:
             explicit Lease(std::shared_ptr<FilterCounters> counters)
                 : counters(std::move(counters)) {
                 ++this->counters->leases;
+                ++this->counters->acquired;
             }
             ~Lease() override {
                 --counters->leases;
@@ -99,6 +106,74 @@ public:
 private:
     bool fail_;
 };
+
+class BoundedFilter final : public Filter, public ConcurrentFilterProvider {
+    struct Budget {
+        std::mutex mutex;
+        uint32_t available{4};
+    };
+    struct Lease final : ConcurrentFilterLease {
+        Lease(std::shared_ptr<Budget> budget, std::shared_ptr<FilterCounters> counters)
+            : budget(std::move(budget)), counters(std::move(counters)) {
+            ++this->counters->leases;
+        }
+        ~Lease() override {
+            std::lock_guard<std::mutex> lock(budget->mutex);
+            budget->available += count;
+            --counters->leases;
+        }
+        std::shared_ptr<Budget> budget;
+        std::shared_ptr<FilterCounters> counters;
+        uint32_t count{0};
+    };
+
+public:
+    explicit BoundedFilter(uint32_t capacity = 4) {
+        budget_->available = capacity;
+    }
+    bool
+    CheckValid(int64_t) const override {
+        throw std::logic_error("lease required");
+    }
+    std::unique_ptr<ConcurrentFilterLease>
+    TryLease(uint32_t maximum) const override {
+        auto lease = std::make_unique<Lease>(budget_, counters);
+        {
+            std::lock_guard<std::mutex> lock(budget_->mutex);
+            lease->count = std::min(maximum, budget_->available);
+            budget_->available -= lease->count;
+        }
+        if (lease->count == 0) {
+            return nullptr;
+        }
+        for (uint32_t i = 0; i < lease->count; ++i) {
+            lease->evaluators.push_back(
+                std::make_shared<PredicateFilter>(counters, false, predicate));
+        }
+        return lease;
+    }
+    uint32_t
+    Available() const {
+        std::lock_guard<std::mutex> lock(budget_->mutex);
+        return budget_->available;
+    }
+    std::shared_ptr<FilterCounters> counters{std::make_shared<FilterCounters>()};
+    std::function<bool(int64_t)> predicate;
+
+private:
+    std::shared_ptr<Budget> budget_{std::make_shared<Budget>()};
+};
+
+void
+FourSlotBudget(SearchExecutionContext& context) {
+    auto pool = Engine::CreateThreadPool(3);
+    if (!pool.has_value()) {
+        throw std::runtime_error("test worker startup failed");
+    }
+    context.pool = std::make_shared<SafeThreadPool>(pool.value());
+    context.slots = 4;
+    context.limit = 3;
+}
 
 void
 SameResults(const DatasetPtr& actual, const DatasetPtr& expected) {
@@ -122,7 +197,10 @@ TEST_CASE("SINDIV2 partitions preserve scores when every local candidate fits",
     common.allocator_ = allocator;
     common.metric_ = MetricType::METRIC_TYPE_IP;
     common.dim_ = 3;
-    common.search_resources_ = std::make_shared<SearchExecutionContext>(workers);
+    const auto release = GENERATE(SearchExecutionRelease::PHASE, SearchExecutionRelease::TASK);
+    common.search_resources_ = std::make_shared<SearchExecutionContext>(workers, release);
+    const bool fair = GENERATE(false, true);
+    common.search_resources_->fair_backfill = fair;
     auto parameters = std::make_shared<SINDIV2Parameter>();
     parameters->term_id_limit = 8;
     parameters->window_size = 5;
@@ -185,9 +263,186 @@ TEST_CASE("SINDIV2 partitions preserve scores when every local candidate fits",
         REQUIRE(std::stoull(plan_stats[1]) == 74);
         REQUIRE(std::stoull(plan_stats[2]) == 37);
         REQUIRE(plan_stats[3] == plan_stats[4]);
+        const auto admission = parallel->GetStatistics({"sindi_v2_admission_callers",
+                                                        "sindi_v2_admission_busy",
+                                                        "sindi_v2_completed_extra_released",
+                                                        "sindi_v2_granted_slots",
+                                                        "sindi_v2_pool_missing",
+                                                        "sindi_v2_cpu_limited"});
+        REQUIRE(admission[0] == "1");
+        REQUIRE(admission[1] == "0");
+        if (fair && workers != 0) {
+            REQUIRE(std::stoull(admission[2]) >= std::stoull(admission[3]) - 1);
+        } else {
+            REQUIRE(std::stoull(admission[2]) ==
+                    (release == SearchExecutionRelease::TASK ? std::stoull(admission[3]) - 1 : 0));
+        }
+        REQUIRE(admission[4] == (workers == 0 ? "true" : "false"));
+        REQUIRE(admission[5] == "false");
         REQUIRE(filter->counters->leases.load() == 0);
         REQUIRE(common.search_resources_->busy == 0);
         REQUIRE(common.search_resources_->callers == 0);
+    }
+    SECTION("initially single-slot query acquires helpers after resources return") {
+        if (fair && workers != 0) {
+            FourSlotBudget(*common.search_resources_);
+            auto blocker = std::make_unique<SearchExecutionReservation>(*common.search_resources_);
+            blocker->extra = common.search_resources_->TryReserve(3);
+            REQUIRE(blocker->extra == 3);
+            std::promise<void> entered, release_gate;
+            auto gate = release_gate.get_future().share();
+            std::atomic<bool> once{false};
+            auto filter = std::make_shared<IndependentFilter>();
+            filter->predicate = [&](int64_t id) {
+                if (!once.exchange(true)) {
+                    entered.set_value();
+                    gate.wait();
+                }
+                return id % 3 != 0;
+            };
+            auto search = std::async(std::launch::async, [&] {
+                return index.KnnSearch(query, 5, request(4, 0), filter);
+            });
+            const bool started =
+                entered.get_future().wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+            // Always unblock the borrowed-state task before asserting a failed rendezvous.
+            blocker.reset();
+            release_gate.set_value();
+            auto result = search.get();
+            REQUIRE(started);
+            SameResults(result, serial);
+            REQUIRE(std::stoull(result->GetStatistics({"sindi_v2_granted_slots"})[0]) > 1);
+            REQUIRE(std::stoull(result->GetStatistics({"sindi_v2_completed_extra_released"})[0]) >
+                    0);
+            REQUIRE(common.search_resources_->busy == 0);
+            REQUIRE(common.search_resources_->callers == 0);
+            REQUIRE(filter->counters->leases == 0);
+        }
+    }
+    SECTION("bounded filters remain available to another CPU-starved caller") {
+        if (fair && workers != 0) {
+            FourSlotBudget(*common.search_resources_);
+            auto blocker = std::make_unique<SearchExecutionReservation>(*common.search_resources_);
+            blocker->extra = common.search_resources_->TryReserve(3);
+            REQUIRE(blocker->extra == 3);
+            std::promise<void> entered, release_gate;
+            auto gate = release_gate.get_future().share();
+            std::atomic<bool> once{false};
+            auto filter = std::make_shared<BoundedFilter>();
+            filter->predicate = [&](int64_t id) {
+                if (!once.exchange(true)) {
+                    entered.set_value();
+                    gate.wait();
+                }
+                return id % 3 != 0;
+            };
+            auto first = std::async(std::launch::async, [&] {
+                return index.KnnSearch(query, 5, request(4, 0), filter);
+            });
+            const auto entered_status = entered.get_future().wait_for(std::chrono::seconds(2));
+            DatasetPtr second;
+            std::exception_ptr failure;
+            if (entered_status == std::future_status::ready) {
+                try {
+                    second = index.KnnSearch(query, 5, request(4, 0), filter);
+                } catch (...) {
+                    failure = std::current_exception();
+                }
+            }
+            blocker.reset();
+            release_gate.set_value();
+            auto result = first.get();
+            REQUIRE(entered_status == std::future_status::ready);
+            REQUIRE(failure == nullptr);
+            REQUIRE(second != nullptr);
+            SameResults(second, serial);
+            SameResults(result, serial);
+            REQUIRE(std::stoull(second->GetStatistics({"sindi_v2_granted_slots"})[0]) == 1);
+            REQUIRE(std::stoull(result->GetStatistics({"sindi_v2_granted_slots"})[0]) > 1);
+            REQUIRE(filter->Available() == 4);
+            REQUIRE(filter->counters->leases == 0);
+            REQUIRE(common.search_resources_->busy == 0);
+            REQUIRE(common.search_resources_->callers == 0);
+        }
+    }
+    SECTION("filter lease return refills a caller without another CPU event") {
+        if (fair && workers != 0) {
+            FourSlotBudget(*common.search_resources_);
+            auto blocker = std::make_unique<SearchExecutionReservation>(*common.search_resources_);
+            blocker->extra = common.search_resources_->TryReserve(3);
+            REQUIRE(blocker->extra == 3);
+            std::promise<void> entered_first, entered_second, entered_helper, free_first,
+                free_second;
+            auto first_gate = free_first.get_future().share();
+            auto second_gate = free_second.get_future().share();
+            std::mutex arrivals_mutex;
+            std::set<std::thread::id> arrivals;
+            uint32_t sequence = 0;
+            auto filter = std::make_shared<BoundedFilter>(2);
+            filter->predicate = [&](int64_t id) {
+                uint32_t position = 3;
+                {
+                    std::lock_guard<std::mutex> lock(arrivals_mutex);
+                    if (arrivals.insert(std::this_thread::get_id()).second) {
+                        position = sequence++;
+                    }
+                }
+                if (position == 0) {
+                    entered_first.set_value();
+                    first_gate.wait();
+                }
+                if (position == 1) {
+                    entered_second.set_value();
+                    second_gate.wait();
+                }
+                if (position == 2) {
+                    entered_helper.set_value();
+                }
+                return id % 3 != 0;
+            };
+            auto first = std::async(std::launch::async, [&] {
+                return index.KnnSearch(query, 5, request(4, 0), filter);
+            });
+            const auto first_status = entered_first.get_future().wait_for(std::chrono::seconds(2));
+            auto second = std::async(std::launch::async, [&] {
+                return index.KnnSearch(query, 5, request(1, 0), filter);
+            });
+            const auto second_status =
+                entered_second.get_future().wait_for(std::chrono::seconds(2));
+            const bool both_entered = first_status == std::future_status::ready &&
+                                      second_status == std::future_status::ready;
+            blocker.reset();
+            free_second.set_value();
+            if (!both_entered) {
+                free_first.set_value();
+            }
+            DatasetPtr second_result;
+            std::exception_ptr second_error;
+            try {
+                second_result = second.get();
+            } catch (...) {
+                second_error = std::current_exception();
+            }
+            const auto helper_status =
+                entered_helper.get_future().wait_for(std::chrono::seconds(2));
+            if (both_entered) {
+                free_first.set_value();
+            }
+            auto result = first.get();
+            REQUIRE(first_status == std::future_status::ready);
+            REQUIRE(second_status == std::future_status::ready);
+            REQUIRE(second_error == nullptr);
+            REQUIRE(helper_status == std::future_status::ready);
+            REQUIRE(second_result != nullptr);
+            SameResults(second_result, serial);
+            SameResults(result, serial);
+            REQUIRE(std::stoull(result->GetStatistics({"sindi_v2_helper_deferrals"})[0]) > 0);
+            REQUIRE(std::stoull(result->GetStatistics({"sindi_v2_helper_launches"})[0]) > 0);
+            REQUIRE(filter->Available() == 2);
+            REQUIRE(filter->counters->leases == 0);
+            REQUIRE(common.search_resources_->busy == 0);
+            REQUIRE(common.search_resources_->callers == 0);
+        }
     }
     SECTION("basic execution counters remain available without timed profiling") {
         auto options = JsonType::Parse(request(4, 0));
@@ -239,8 +494,15 @@ TEST_CASE("SINDIV2 partitions preserve scores when every local candidate fits",
     SECTION("deadline and filter failure drain resources and leave the index usable") {
         REQUIRE_THROWS(index.KnnSearch(
             query, 5, R"({"sindi_v2":{"window_parallelism":4,"timeout_ms":0}})", nullptr));
-        REQUIRE_THROWS(
-            index.KnnSearch(query, 5, request(4, 0), std::make_shared<IndependentFilter>(true)));
+        const uint32_t attempts = fair && workers != 0 ? 10 : 1;
+        for (uint32_t i = 0; i < attempts; ++i) {
+            auto failing = std::make_shared<IndependentFilter>(true);
+            REQUIRE_THROWS(index.KnnSearch(query, 5, request(4, 0), failing));
+            if (fair && workers != 0) {
+                REQUIRE(failing->counters->acquired.load() <= 4);
+            }
+            REQUIRE(failing->counters->leases.load() == 0);
+        }
         REQUIRE(common.search_resources_->busy == 0);
         REQUIRE(common.search_resources_->callers == 0);
         SameResults(index.KnnSearch(query, 5, request(4, 0), nullptr),
@@ -727,6 +989,14 @@ TEST_CASE("SINDIV2 parallel file rerank reads preserve results",
     common.metric_ = MetricType::METRIC_TYPE_IP;
     common.dim_ = 1024;
     common.search_resources_ = std::make_shared<SearchExecutionContext>(3);
+    const uint32_t io_mode = GENERATE(0U, 1U, 2U);
+    if (io_mode != 0) {
+        common.search_resources_->reads =
+            std::make_unique<SearchReadResources>(io_mode == 1 ? 0 : 2);
+        const auto reserved = common.search_resources_->reads->TryReserve(3);
+        REQUIRE(reserved == (io_mode == 1 ? 0U : 2U));
+        common.search_resources_->reads->Release(reserved);
+    }
     fixtures::TempDir dir("sindiv2_rerank_controls");
     auto parameters = std::make_shared<SINDIV2Parameter>();
     parameters->window_size = 1024;
@@ -778,13 +1048,25 @@ TEST_CASE("SINDIV2 parallel file rerank reads preserve results",
                 (reads ? "true" : "false"));
         REQUIRE(actual->GetStatistics({"sindi_v2_rerank_read_ranges"})[0] == "300");
 #if HAVE_LIBAIO
-        const auto expected_slots =
-            reads ? std::min(
-                        {3U, common.search_resources_->limit + 1, common.search_resources_->slots})
-                  : 1U;
+        const auto capacity = io_mode == 0 ? std::min(common.search_resources_->limit + 1,
+                                                      common.search_resources_->slots)
+                                           : (io_mode == 1 ? 1U : 3U);
+        const auto expected_slots = reads ? std::min(3U, capacity) : 1U;
         REQUIRE(actual->GetStatistics({"sindi_v2_rerank_read_slots"})[0] ==
                 std::to_string(expected_slots));
 #endif
+        REQUIRE(actual->GetStatistics({"sindi_v2_rerank_io_isolated"})[0] ==
+                (reads and io_mode != 0 ? "true" : "false"));
+        REQUIRE(actual->GetStatistics({"sindi_v2_rerank_io_workers"})[0] ==
+                (reads and io_mode == 2 ? "2" : "0"));
+        if (reads and io_mode != 0) {
+            REQUIRE(actual->GetStatistics({"sindi_v2_rerank_io_denied_total"})[0] ==
+                    (io_mode == 1 ? "3" : "1"));
+        }
+        if (common.search_resources_->reads) {
+            REQUIRE(common.search_resources_->reads->GetSnapshot().busy == 0);
+            REQUIRE(common.search_resources_->reads->running.load() == 0);
+        }
         REQUIRE(common.search_resources_->busy == 0);
         REQUIRE(common.search_resources_->callers == 0);
     }

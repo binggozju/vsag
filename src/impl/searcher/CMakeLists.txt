@@ -27,6 +27,8 @@ set (SEARCHER_SRC
     parallel_searcher.h
     sindi_parallel_search.cpp
     sindi_parallel_search.h
+    search_execution_demand.cpp
+    search_execution_demand.h
     sindi_cpu_timer.h
 )
 

@@ -126,7 +126,13 @@ SindiV2SearchProfile::DigestResults(const DatasetPtr& result) {
 void
 SindiV2SearchProfile::CapturePartitions(const SindiParallelState& state) noexcept {
     granted = state.granted;
-    filter_slots = state.lease ? state.lease->evaluators.size() : 0;
+    fair_execution = state.fair_execution;
+    helper_launches = state.helper_launches;
+    helper_deferrals = state.helper_deferrals;
+    helper_yields = state.helper_yields.load();
+    caller_wait_ns = state.caller_wait_ns;
+    filter_slots = state.fair_execution ? state.filter_slots
+                                        : (state.lease ? state.lease->evaluators.size() : 0);
     partitions = state.plan.quotas.size();
     capacity = state.plan.capacity;
     effective_candidates = state.plan.candidates;
@@ -142,11 +148,19 @@ SindiV2SearchProfile::CapturePartitions(const SindiParallelState& state) noexcep
         wait_ns = diagnostics->wait_ns;
         merge_ns = diagnostics->merge_ns;
         admission_ns = diagnostics->admission_ns;
+        admission_maximum = diagnostics->admission_maximum;
+        first_filter_slots = diagnostics->first_filter_slots;
+        pool_missing = diagnostics->pool_missing;
+        pool_inline = diagnostics->pool_inline;
+        filter_limited = diagnostics->filter_limited;
+        first_cpu = diagnostics->first_cpu;
+        completed_extra = diagnostics->completed_extra;
         slot_prepare_ns = diagnostics->slot_prepare_ns;
         for (uint64_t i = 0; i < diagnostics->partitions.size() and i < quotas.size(); ++i) {
             partition_statistics[i] = diagnostics->partitions[i];
         }
         for (const auto& slot : diagnostics->slots) {
+            helper_prepare_ns += slot.prepare_ns;
             computed_windows += slot.computed;
             attempted_windows += slot.attempted;
             consumed_windows += slot.consumed;
@@ -194,6 +208,29 @@ SindiV2SearchProfile::Dump(const SearchStatistics& statistics) const {
     json["sindi_v2_requested_slots"].SetUint64(requested);
     json["sindi_v2_granted_slots"].SetUint64(granted);
     if (parallel) {
+        if (fair_execution) {
+            json["sindi_v2_fair_backfill"].SetBool(true);
+            json["sindi_v2_helper_launches"].SetUint64(helper_launches);
+            json["sindi_v2_helper_deferrals"].SetUint64(helper_deferrals);
+            json["sindi_v2_helper_prepare_sum_us"].SetDouble(
+                static_cast<double>(helper_prepare_ns) / 1000.0);
+            json["sindi_v2_helper_yields"].SetUint64(helper_yields);
+            json["sindi_v2_caller_wait_us"].SetDouble(static_cast<double>(caller_wait_ns) / 1000.0);
+        }
+        json["sindi_v2_admission_maximum"].SetUint64(admission_maximum);
+        json["sindi_v2_first_filter_slots"].SetUint64(first_filter_slots);
+        json["sindi_v2_pool_missing"].SetBool(pool_missing);
+        json["sindi_v2_pool_inline"].SetBool(pool_inline);
+        json["sindi_v2_filter_limited"].SetBool(filter_limited);
+        json["sindi_v2_completed_extra_released"].SetUint64(completed_extra);
+        if (first_cpu.valid) {
+            json["sindi_v2_cpu_slots"].SetUint64(first_cpu.slots);
+            json["sindi_v2_background_limit"].SetUint64(first_cpu.limit);
+            json["sindi_v2_admission_callers"].SetUint64(first_cpu.callers);
+            json["sindi_v2_admission_busy"].SetUint64(first_cpu.busy);
+            json["sindi_v2_admission_available"].SetUint64(first_cpu.available);
+            json["sindi_v2_cpu_limited"].SetBool(first_cpu.granted < first_cpu.wanted);
+        }
         json["sindi_v2_partitions"].SetUint64(partitions);
         json["sindi_v2_candidate_ratio"].SetDouble(candidate_ratio);
         json["sindi_v2_candidate_capacity"].SetUint64(capacity);
@@ -277,6 +314,21 @@ SindiV2SearchProfile::Dump(const SearchStatistics& statistics) const {
         us("sindi_v2_rerank_read_admission_us", rerank_execution.admission_ns);
         json["sindi_v2_rerank_read_slots"].SetUint64(rerank_execution.granted);
         json["sindi_v2_rerank_read_tasks"].SetUint64(rerank_execution.tasks);
+        json["sindi_v2_rerank_io_isolated"].SetBool(rerank_execution.isolated);
+        json["sindi_v2_rerank_io_workers"].SetUint64(rerank_execution.io_workers);
+        json["sindi_v2_rerank_io_denied_helpers"].SetUint64(rerank_execution.denied_helpers);
+        us("sindi_v2_rerank_io_queue_sum_us", rerank_execution.queue_sum_ns);
+        us("sindi_v2_rerank_io_queue_max_us", rerank_execution.queue_max_ns);
+        us("sindi_v2_rerank_read_max_us", rerank_execution.read_max_ns);
+        if (rerank_execution.resources != nullptr and
+            rerank_execution.resources->reads != nullptr) {
+            auto& reads = *rerank_execution.resources->reads;
+            const auto snapshot = reads.GetSnapshot();
+            json["sindi_v2_rerank_io_busy_snapshot"].SetUint64(snapshot.busy);
+            json["sindi_v2_rerank_io_running_snapshot"].SetUint64(reads.running.load());
+            json["sindi_v2_rerank_io_denied_total"].SetUint64(snapshot.denied);
+            json["sindi_v2_rerank_io_failures_total"].SetUint64(reads.failures.load());
+        }
         us("sindi_v2_rerank_compute_us", rerank.compute_ns);
         json["sindi_v2_rerank_logical_bytes"].SetUint64(rerank.read_bytes);
         json["sindi_v2_rerank_read_ranges"].SetUint64(rerank.read_ranges);
