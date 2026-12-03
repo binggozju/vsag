@@ -1,0 +1,21 @@
+src/factory/search_resource_test.cpp
+  s_f37ee119f37e39::t_435a1e49413176 162,174,179,203-204
+src/impl/searcher/sindi_parallel_search.cpp
+  s_f37ee119f37e39::t_14188f7ddf84d9 491,493-500
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbc6332bf20377068a49573791281d08641b78bd",
+  "prompts": {},
+  "sessions": {
+    "s_f37ee119f37e39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e3b3-f61e-70a3-b5a6-26dd0876bf72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <binggozhan@163.com>"
+    }
+  }
+}
