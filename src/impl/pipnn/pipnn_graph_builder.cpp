@@ -17,10 +17,10 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <exception>
 #include <functional>
 #include <future>
@@ -75,6 +75,14 @@ constexpr uint64_t LEAF_DOT_STRIP = 64;
 constexpr uint64_t MIN_UNDERSIZED_LEAF_NEIGHBOR_COUNT = 4;
 constexpr uint64_t CONCERNING_PARTITION_LEVEL = 2;
 constexpr double MIN_PARTITION_SHRINK_RATIO = 0.8;
+
+uint32_t
+float_bits(float value) {
+    static_assert(sizeof(value) == sizeof(uint32_t));
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
 
 void
 require_argument(bool condition, const std::string& message) {
@@ -761,7 +769,7 @@ PiPNNPipeline::cache_policy() const {
     return "pipnn-reservoir-v3/" + std::to_string(dimensions_) + "/" +
            std::to_string(static_cast<int>(metric_)) + "/" +
            std::to_string(graph_->MaximumDegree()) + "/" +
-           std::to_string(std::bit_cast<uint32_t>(parameter_.alpha)) + "/" +
+           std::to_string(float_bits(parameter_.alpha)) + "/" +
            std::to_string(hyperplane_signature_) + "/" + parameter_.ToJson().Dump();
 }
 
@@ -769,7 +777,7 @@ uint64_t
 PiPNNPipeline::fingerprint(uint32_t source) const {
     uint64_t hash = 14695981039346656037ULL;
     for (uint64_t dimension = 0; dimension < dimensions_; ++dimension) {
-        const auto bits = std::bit_cast<uint32_t>(rows_[source][dimension]);
+        const auto bits = float_bits(rows_[source][dimension]);
         for (uint64_t byte = 0; byte < sizeof(bits); ++byte) {
             hash ^= (bits >> (byte * 8)) & 0xffU;
             hash *= 1099511628211ULL;
@@ -1160,7 +1168,7 @@ PiPNNPipeline::prepare_sketches(PiPNNProjectionState* state,
         }
         require_argument(hyperplanes.size() == plane_values, "bad PiPNN projection plane shape");
         for (const auto value : hyperplanes) {
-            hyperplane_signature_ ^= std::bit_cast<uint32_t>(value);
+            hyperplane_signature_ ^= float_bits(value);
             hyperplane_signature_ *= 1099511628211ULL;
         }
     }
