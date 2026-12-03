@@ -488,9 +488,16 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
                     if (fair && id == 0 && ready.empty() && active_parts != 0) {
                         QueryProfileTimer caller_wait(profile_search ? &state.caller_wait_ns
                                                                      : nullptr);
-                        work_changed.wait_until(lock, state.deadline, [&] {
+                        const auto ready_or_stopped = [&] {
                             return !ready.empty() || active_parts == 0 || state.Stopped();
-                        });
+                        };
+                        // Converting an unbounded steady deadline to system_clock can
+                        // overflow in older standard libraries and spin with the lock held.
+                        if (state.deadline == SindiParallelState::Clock::time_point::max()) {
+                            work_changed.wait(lock, ready_or_stopped);
+                        } else {
+                            work_changed.wait_until(lock, state.deadline, ready_or_stopped);
+                        }
                     }
                     if (ready.empty() || (fair && state.Stopped())) {
                         if (demand) {

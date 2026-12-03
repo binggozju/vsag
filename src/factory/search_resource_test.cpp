@@ -159,6 +159,7 @@ TEST_CASE("Public execution options preserve sparse search results for every res
     const std::string name = GENERATE("sindi", "sindi_v2");
     const auto policy = GENERATE(SearchHelperPolicy::ONCE, SearchHelperPolicy::ELASTIC);
     const bool isolated = GENERATE(false, true);
+    const bool bounded_deadline = GENERATE(false, true);
     Resource common(Engine::CreateDefaultAllocator(), nullptr);
     SearchResourceOptions cpu;
     cpu.max_background_workers = 3;
@@ -170,12 +171,12 @@ TEST_CASE("Public execution options preserve sparse search results for every res
     }
     SearchResource resource(common, cpu, execution);
     Engine engine(&resource);
-    CAPTURE(name, isolated);
+    CAPTURE(name, isolated, bounded_deadline);
     auto created = engine.CreateIndex(
         name,
         R"({"dtype":"sparse","metric_type":"ip","dim":4,"index_param":{"immutable":true,"doc_prune_ratio":0,"use_quantization":false,"term_id_limit":4,"window_size":10000}})");
     REQUIRE(created.has_value());
-    constexpr uint32_t count = 20000;
+    constexpr uint32_t count = 30000;
     uint32_t term = 1;
     std::vector<float> weights(count);
     std::vector<int64_t> ids(count);
@@ -199,7 +200,8 @@ TEST_CASE("Public execution options preserve sparse search results for every res
     const auto parameters = [&](uint32_t width) {
         return "{\"" + name + "\":{\"window_parallelism\":" + std::to_string(width) +
                ",\"n_candidate\":32,\"query_prune_ratio\":0" +
-               (name == "sindi_v2" ? ",\"parallel_rerank_reads\":true" : "") + "}}";
+               (name == "sindi_v2" ? ",\"parallel_rerank_reads\":true" : "") +
+               (bounded_deadline ? ",\"timeout_ms\":5000" : "") + "}}";
     };
     auto serial = created.value()->KnnSearch(query, 3, parameters(1));
     auto parallel = created.value()->KnnSearch(query, 3, parameters(4));
