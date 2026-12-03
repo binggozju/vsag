@@ -147,8 +147,8 @@ public:
             return nullptr;
         }
         for (uint32_t i = 0; i < lease->count; ++i) {
-            lease->evaluators.push_back(
-                std::make_shared<PredicateFilter>(counters, false, predicate));
+            lease->evaluators.push_back(std::make_shared<PredicateFilter>(
+                counters, false, predicate_factory ? predicate_factory() : predicate));
         }
         return lease;
     }
@@ -159,6 +159,7 @@ public:
     }
     std::shared_ptr<FilterCounters> counters{std::make_shared<FilterCounters>()};
     std::function<bool(int64_t)> predicate;
+    std::function<std::function<bool(int64_t)>()> predicate_factory;
 
 private:
     std::shared_ptr<Budget> budget_{std::make_shared<Budget>()};
@@ -367,6 +368,7 @@ TEST_CASE("SINDIV2 partitions preserve scores when every local candidate fits",
     }
     SECTION("filter lease return refills a caller without another CPU event") {
         if (fair && workers != 0) {
+            const bool nested = GENERATE(false, true);
             FourSlotBudget(*common.search_resources_);
             auto blocker = std::make_unique<SearchExecutionReservation>(*common.search_resources_);
             blocker->extra = common.search_resources_->TryReserve(3);
@@ -375,38 +377,37 @@ TEST_CASE("SINDIV2 partitions preserve scores when every local candidate fits",
                 free_second;
             auto first_gate = free_first.get_future().share();
             auto second_gate = free_second.get_future().share();
-            std::mutex arrivals_mutex;
-            std::set<std::thread::id> arrivals;
-            uint32_t sequence = 0;
+            std::atomic<uint32_t> sequence{0};
             auto filter = std::make_shared<BoundedFilter>(2);
-            filter->predicate = [&](int64_t id) {
-                uint32_t position = 3;
-                {
-                    std::lock_guard<std::mutex> lock(arrivals_mutex);
-                    if (arrivals.insert(std::this_thread::get_id()).second) {
-                        position = sequence++;
+            filter->predicate_factory = [&] {
+                // Identify evaluator instances, not worker threads: a helper can reuse
+                // the same thread that just finished the nested query.
+                return [&, first = true](int64_t id) mutable {
+                    const auto position = first ? sequence.fetch_add(1) : 3;
+                    first = false;
+                    if (position == 0) {
+                        entered_first.set_value();
+                        first_gate.wait();
                     }
-                }
-                if (position == 0) {
-                    entered_first.set_value();
-                    first_gate.wait();
-                }
-                if (position == 1) {
-                    entered_second.set_value();
-                    second_gate.wait();
-                }
-                if (position == 2) {
-                    entered_helper.set_value();
-                }
-                return id % 3 != 0;
+                    if (position == 1) {
+                        entered_second.set_value();
+                        second_gate.wait();
+                    }
+                    if (position == 2) {
+                        entered_helper.set_value();
+                    }
+                    return id % 3 != 0;
+                };
             };
             auto first = std::async(std::launch::async, [&] {
                 return index.KnnSearch(query, 5, request(4, 0), filter);
             });
             const auto first_status = entered_first.get_future().wait_for(std::chrono::seconds(2));
-            auto second = std::async(std::launch::async, [&] {
-                return index.KnnSearch(query, 5, request(1, 0), filter);
-            });
+            const auto second_search = [&] {
+                return index.KnnSearch(query, 5, request(nested ? 4 : 1, 0), filter);
+            };
+            auto second = nested ? common.search_resources_->pool->GeneralEnqueue(second_search)
+                                 : std::async(std::launch::async, second_search);
             const auto second_status =
                 entered_second.get_future().wait_for(std::chrono::seconds(2));
             const bool both_entered = first_status == std::future_status::ready &&

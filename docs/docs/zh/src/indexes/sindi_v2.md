@@ -133,7 +133,7 @@ SINDI_V2 仍保留 term-first posting 布局。发布时间过滤支持 mutable�
 | `n_candidate` | int | `0` | 粗排候选数量；`0` 使用根据 `topk` 推导的索引默认值。 |
 | `window_parallelism` | integer | `1` | 请求执行槽位数，包含调用线程，范围 `[1,16]`；符合条件的immutable内存KNN在分区内完成累分、过滤和候选维护。 |
 | `parallel_n_candidate_ratio` | number | `2` | 总局部容量倍率R，有限且>=1；归并精排候选仍不超过N。 |
-| `parallel_rerank_reads` | bool | `false` | 在现有槽位上限内并行多个AsyncIO/libaio精排读取批次。 |
+| `parallel_rerank_reads` | bool | `false` | 启用libaio的构建中，在现有槽位上限内并行多个async_io或buffer_io精排读取批次。 |
 | `profile_search` | bool | `false` | 采集阶段墙钟、window 工作量、批次摘要及精排逻辑读取量。 |
 | `diagnose_search` | bool | `false` | 采集有界候选堆和最终结果摘要，用于受控一致性对比；摘要相同不能代替逐项比较。 |
 | `profile_cpu` | bool | `false` | 采集调用线程及后台worker CPU时间；时钟不可用时明确标识。 |
@@ -155,7 +155,7 @@ SINDI V2 会根据构建阶段的 `doc_prune_ratio` 与检索阶段的 `query_pr
 P1、无资源、mutable/文件posting、范围和reasoning保持串行；符合条件但实际仅获准1槽时仍保留分区计划与deadline。
 
 每分区持有局部候选堆，少量持久槽位完成累分、独立Filter和候选维护，调用线程归并最多N个候选，
-保持原精排的候选、距离计算及入堆顺序。显式设置parallel_rerank_reads=true且AsyncIO具备libaio时，超过一个批次的全局合并读取范围
+保持原精排的候选、距离计算及入堆顺序。显式设置parallel_rerank_reads=true且构建启用libaio时，async_io和buffer_io中超过一个批次的全局合并读取范围
 可按相同请求槽位上限重新申请共享资源，并行读取；单批次保持完整，不按候选拆散读取计划。
 读取任务全部drain后才计算距离或传播异常；内存、mmap及其他精排后端保持原路径。
 读取准入与分区准入分开，实际槽位数可能不同；并行读取会占用共享worker槽位，也可能增加在途IO buffer内存。

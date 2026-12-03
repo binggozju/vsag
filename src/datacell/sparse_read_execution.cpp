@@ -82,15 +82,20 @@ ReadSparseRanges(SparseReadExecution& execution,
     if (not CanParallelizeSparseReads(execution, count)) {
         execution.tasks = count != 0 ? 1U : 0U;
         if (count != 0) {
-            QueryProfileTimer timer(execution.profile_search ? &execution.read_sum_ns : nullptr);
+            uint64_t read_ns = 0;
             try {
+                QueryProfileTimer timer(execution.profile_search ? &read_ns : nullptr);
                 read(0, count);
             } catch (...) {
+                execution.read_sum_ns += read_ns;
+                execution.read_max_ns = std::max(execution.read_max_ns, read_ns);
                 if (execution.resources != nullptr and execution.resources->reads != nullptr) {
                     ++execution.resources->reads->failures;
                 }
                 throw;
             }
+            execution.read_sum_ns += read_ns;
+            execution.read_max_ns = std::max(execution.read_max_ns, read_ns);
         }
         return;
     }

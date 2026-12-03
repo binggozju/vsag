@@ -30,6 +30,7 @@
 
 namespace vsag {
 class AsyncIO;
+class BufferIO;
 
 template <typename QuantTmpl, typename IOTmpl>
 class SparseVectorDataCell : public FlattenInterface {

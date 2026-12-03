@@ -141,7 +141,7 @@ Search parameters live under `{"sindi_v2": {...}}`.
 | `n_candidate` | int | `0` | Coarse candidate count; `0` uses the index default derived from `topk`. |
 | `window_parallelism` | integer | `1` | Requested execution slots including the caller, `[1,16]`; eligible immutable in-memory KNN partitions compute, filter and collect candidates independently. |
 | `parallel_n_candidate_ratio` | number | `2` | Total local capacity multiplier R (finite, >=1); merged rerank candidates remain bounded by N. |
-| `parallel_rerank_reads` | bool | `false` | Parallelize multiple AsyncIO/libaio rerank read batches within the existing slot limit. |
+| `parallel_rerank_reads` | bool | `false` | Parallelize multiple async_io or buffer_io rerank read batches within the existing slot limit in libaio-enabled builds. |
 | `profile_search` | bool | `false` | Collect partition phases, cumulative work and logical rerank reads. |
 | `diagnose_search` | bool | `false` | Collect bounded candidate and result digests for controlled quality comparisons. Hashes are diagnostic evidence, not proof of equality. |
 | `profile_cpu` | bool | `false` | Sample caller and background-worker CPU time; unavailable clocks are explicitly marked. |
@@ -167,7 +167,7 @@ An eligible search with only one granted slot retains its partition plan and dea
 
 Each partition has a local candidate heap. Persistent slots compute distances, evaluate independent
 Filters and update those heaps; the caller merges at most N candidates before reranking.
-With `parallel_rerank_reads=true`, AsyncIO/libaio reranking can distribute multiple batches of
+With `parallel_rerank_reads=true`, async_io and buffer_io reranking in libaio-enabled builds can distribute multiple batches of
 globally merged read ranges using the
 same execution-slot limit and shared admission. A single libaio batch remains intact. Range planning,
 distance evaluation and final heap insertion order are preserved; range reads drain before computation

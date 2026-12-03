@@ -333,10 +333,7 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
                 if (state.filter_slots == 0) {
                     state.filter_slots = filter_slots;
                 }
-                if (fair) {
-                    lease =
-                        std::make_unique<NotifyingFilterLease>(std::move(lease), state.resources);
-                }
+                lease = ObserveSindiFilterLease(std::move(lease), state.resources);
             }
             if (fair) {
                 state.granted = maximum;

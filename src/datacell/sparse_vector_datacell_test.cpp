@@ -753,20 +753,22 @@ TEST_CASE("SparseDataCell rejects undersized legacy location tables", "[ut][Spar
 }  // namespace vsag
 
 namespace vsag {
-TEST_CASE("Sparse async rerank preserves global ranges and exact distances",
+TEST_CASE("Sparse disk rerank preserves global ranges and exact distances",
           "[ut][SparseDataCell][SparseReadExecution]") {
     auto allocator = vsag::SafeAllocator::FactoryDefaultAllocator();
     vsag::IndexCommonParam common;
     common.allocator_ = allocator;
     common.metric_ = vsag::MetricType::METRIC_TYPE_IP;
     common.dim_ = 1024;
+    const auto io_type = GENERATE("async_io", "buffer_io");
     fixtures::TempDir dir("sparse_rerank_parallel_ranges");
     const auto path = dir.GenerateRandomFile(false);
     auto param = std::make_shared<vsag::SparseVectorDataCellParameter>();
     param->FromJson(vsag::JsonType::Parse(fmt::format(R"({{
-        "io_params": {{"type":"async_io", "file_path":"{}"}},
+        "io_params": {{"type":"{}", "file_path":"{}"}},
         "quantization_params": {{"type":"sparse", "value_type":"fp16"}}
     }})",
+                                                      io_type,
                                                       path)));
     auto cell = vsag::FlattenInterface::MakeInstance(param, common);
     std::vector<uint32_t> ids(1024);
@@ -782,6 +784,10 @@ TEST_CASE("Sparse async rerank preserves global ranges and exact distances",
     auto computer = cell->FactoryComputer(&vector);
     vsag::SearchExecutionContext resources(3);
     const bool clustered = GENERATE(false, true);
+    const bool caller_only_io = GENERATE(false, true);
+    if (caller_only_io) {
+        resources.reads = std::make_unique<SearchReadResources>(0);
+    }
     std::vector<vsag::InnerIdType> candidates(300);
     for (uint32_t i = 0; i < candidates.size(); ++i) {
         candidates[i] = clustered ? i : 2 * i;
@@ -795,22 +801,29 @@ TEST_CASE("Sparse async rerank preserves global ranges and exact distances",
     vsag::SparseReadExecution execution;
     execution.resources = &resources;
     execution.requested = 4;
-    execution.profile_search = true;
+    const bool profile_search = GENERATE(false, true);
+    execution.profile_search = profile_search;
     vsag::QueryContext context{.alloc = allocator.get()};
     context.sparse_profile = &parallel_profile;
     context.sparse_read_execution = &execution;
     cell->Query(actual.data(), computer, candidates.data(), candidates.size(), &context);
     REQUIRE(std::memcmp(expected.data(), actual.data(), actual.size() * sizeof(float)) == 0);
-    if (clustered) {
-        REQUIRE(execution.tasks == 0);
+    REQUIRE(execution.tasks >= 1);
+    if (clustered || caller_only_io) {
+        REQUIRE(execution.tasks == 1);
+        REQUIRE(execution.granted == 1);
+        REQUIRE(execution.read_sum_ns == execution.read_max_ns);
     }
+    REQUIRE((execution.read_max_ns > 0) == profile_search);
+    REQUIRE(execution.read_sum_ns >= execution.read_max_ns);
     REQUIRE(parallel_profile.read_ranges == serial_profile.read_ranges);
     REQUIRE(parallel_profile.read_bytes == serial_profile.read_bytes);
     REQUIRE(resources.busy == 0);
     REQUIRE(resources.callers == 0);
 #if HAVE_LIBAIO
-    REQUIRE(execution.granted ==
-            (clustered ? 1U : std::min({3U, resources.limit + 1, resources.slots})));
+    REQUIRE(
+        execution.granted ==
+        (clustered || caller_only_io ? 1U : std::min({3U, resources.limit + 1, resources.slots})));
 #endif
 }
 
