@@ -1,0 +1,21 @@
+src/impl/pipnn/pipnn_graph_builder.cpp
+  s_f37ee119f37e39::t_0357dd3e4082ab 23,79-86,772,780,1171
+src/impl/pipnn/pipnn_incremental.cpp
+  s_f37ee119f37e39::t_86b1ea2ac846be 68,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "065c2a94d94c59a280e411e995bfc9f305d0ad33",
+  "prompts": {},
+  "sessions": {
+    "s_f37ee119f37e39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e3b3-f61e-70a3-b5a6-26dd0876bf72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <binggozhan@163.com>"
+    }
+  }
+}
