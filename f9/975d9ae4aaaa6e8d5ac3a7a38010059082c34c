@@ -1,0 +1,33 @@
+docs/docs/en/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_7e0a70cc006293 144,170
+docs/docs/zh/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_7e0a70cc006293 136,158
+src/algorithm/sindi_v2/sindi_v2_parallel_search_test.cpp
+  s_f37ee119f37e39::t_d45f442c29d678 150-151,162,371,380,382-390,392-400,406-410
+src/datacell/sparse_read_execution.cpp
+  s_f37ee119f37e39::t_31f9308b64863d 85,87,90-91,97-98
+src/datacell/sparse_vector_datacell.h
+  s_f37ee119f37e39::t_c771d5fb4572b6 33
+src/datacell/sparse_vector_datacell.inl
+  s_f37ee119f37e39::t_1d11664931b1b9 165-166
+src/datacell/sparse_vector_datacell_test.cpp
+  s_f37ee119f37e39::t_4dd567300e9fa1 756,763,768,771,787-790,804-805,811-818,824-826
+src/impl/searcher/sindi_parallel_search.cpp
+  s_f37ee119f37e39::t_155b67c9fc1392 336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9975d9ae4aaaa6e8d5ac3a7a38010059082c34c",
+  "prompts": {},
+  "sessions": {
+    "s_f37ee119f37e39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e3b3-f61e-70a3-b5a6-26dd0876bf72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <binggozhan@163.com>"
+    }
+  }
+}
