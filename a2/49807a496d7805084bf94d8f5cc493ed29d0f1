@@ -1,0 +1,25 @@
+docs/docs/en/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_3862e21539a20a 144,170
+docs/docs/zh/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_839ce937378d34 136,158
+src/datacell/sparse_vector_datacell.inl
+  s_f37ee119f37e39::t_06e5ca8f72d375 165
+src/datacell/sparse_vector_datacell_test.cpp
+  s_f37ee119f37e39::t_213bb6f47562ec 756,767
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a249807a496d7805084bf94d8f5cc493ed29d0f1",
+  "prompts": {},
+  "sessions": {
+    "s_f37ee119f37e39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e3b3-f61e-70a3-b5a6-26dd0876bf72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <binggozhan@163.com>"
+    }
+  }
+}
