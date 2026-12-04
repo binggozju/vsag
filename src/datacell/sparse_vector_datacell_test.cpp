@@ -753,22 +753,20 @@ TEST_CASE("SparseDataCell rejects undersized legacy location tables", "[ut][Spar
 }  // namespace vsag
 
 namespace vsag {
-TEST_CASE("Sparse disk rerank preserves global ranges and exact distances",
+TEST_CASE("Sparse async rerank preserves global ranges and exact distances",
           "[ut][SparseDataCell][SparseReadExecution]") {
     auto allocator = vsag::SafeAllocator::FactoryDefaultAllocator();
     vsag::IndexCommonParam common;
     common.allocator_ = allocator;
     common.metric_ = vsag::MetricType::METRIC_TYPE_IP;
     common.dim_ = 1024;
-    const auto io_type = GENERATE("async_io", "buffer_io");
     fixtures::TempDir dir("sparse_rerank_parallel_ranges");
     const auto path = dir.GenerateRandomFile(false);
     auto param = std::make_shared<vsag::SparseVectorDataCellParameter>();
     param->FromJson(vsag::JsonType::Parse(fmt::format(R"({{
-        "io_params": {{"type":"{}", "file_path":"{}"}},
+        "io_params": {{"type":"async_io", "file_path":"{}"}},
         "quantization_params": {{"type":"sparse", "value_type":"fp16"}}
     }})",
-                                                      io_type,
                                                       path)));
     auto cell = vsag::FlattenInterface::MakeInstance(param, common);
     std::vector<uint32_t> ids(1024);

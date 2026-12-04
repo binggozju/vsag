@@ -162,7 +162,7 @@ SparseVectorDataCell<QuantTmpl, IOTmpl>::query(float* result_dists,
                                     "SparseVectorDataCell failed to read vector-code batch");
             }
         };
-        if constexpr (std::is_same_v<IOTmpl, AsyncIO> or std::is_same_v<IOTmpl, BufferIO>) {
+        if constexpr (std::is_same_v<IOTmpl, AsyncIO>) {
             if (ctx != nullptr and ctx->sparse_read_execution != nullptr) {
                 ReadSparseRanges(*ctx->sparse_read_execution, range_count, read);
             } else {
