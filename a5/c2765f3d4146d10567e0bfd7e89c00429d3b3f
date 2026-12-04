@@ -1,0 +1,116 @@
+src/algorithm/sindi_v2/sindi_v2_parallel_search.h
+  s_f37ee119f37e39::t_25491f3503a86f 1-45,59-128
+  s_f37ee119f37e39::t_c22b249555c8d1 46-58
+src/algorithm/sindi_v2/sindi_v2.cpp
+  s_f37ee119f37e39::t_621f264551eeca 60-62,72,966-969,988,1448,1625-1626
+  s_f37ee119f37e39::t_9a83a915ce3d87 37,59,63-71,73-75,866-875,896-898,929-932,947-965,970-987,989-993,996-1001,1010,1014-1020,1031,1036-1037,1045,1053-1058,1062,1163-1164,1166,1170-1251,1254,1271,1346-1359,1373,1377-1378,1418,1434-1436,1447,1456-1457,1469-1474,1483,1487-1489,1586,1594-1610,1618-1620,1622-1624,1627,1629,1660,1681-1686,1697,1709,1717-1719
+src/algorithm/sindi_v2/sindi_v2_parallel_search_test.cpp
+  s_f37ee119f37e39::t_ef4fc2ef262bd3 1-5,7-8,10-13,15-18,20-31,33-40,42-88,90-109,179-200,205-266,283-286,448-497,507-992,1001-1051,1056-1058,1071-1074
+  s_f37ee119f37e39::t_ddd1064c513c89 6,9,14,19,32,41,89,110-149,152-161,163-178,201-204,267-282,287-370,372-379,381,391,401-405,411-447,498-506,993-1000,1052-1055,1059-1070
+  s_f37ee119f37e39::t_d45f442c29d678 150-151,162,371,380,382-390,392-400,406-410
+src/algorithm/sindi_v2/sindi_v2.h
+  s_f37ee119f37e39::t_b3972c0f641435 21,159,164-173
+src/algorithm/sindi/sindi.cpp
+  s_f37ee119f37e39::t_21f69ca7e8d27b 36-37,959-972
+src/query_context.h
+  s_f37ee119f37e39::t_43a6994db6c635 29,39,55-56
+docs/docs/zh/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_839ce937378d34 136,158
+  s_f37ee119f37e39::t_4ceedf2f056c47 134-135,137-139,151-157,159-184
+docs/docs/en/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_a1004dac85372f 142-143,145-147,161-169,171-203
+  s_f37ee119f37e39::t_3862e21539a20a 144,170
+src/datacell/sparse_read_execution_test.cpp
+  s_f37ee119f37e39::t_dbe2a60abf260f 8-11,13,16,18-21,27-28,110-369
+  s_f37ee119f37e39::t_39226a696ecba9 1-7,12,14-15,17,22-26,29-109,370
+src/impl/searcher/search_execution_context.h
+  s_f37ee119f37e39::t_845a68748e14c4 6-7,16-37,39,42-79,83-85,89-93,96,103-105,116-121,127-142,145-164
+  s_f37ee119f37e39::t_6d836834bf4d42 106-115,122-126,143-144
+src/factory/search_execution_admission_test.cpp
+  s_f37ee119f37e39::t_eca67e8cef5e53 1-278
+src/algorithm/sindi_v2/CMakeLists.txt
+  s_f37ee119f37e39::t_2e1adf8c72f419 19
+src/sparse_query_profile.h
+  s_f37ee119f37e39::t_61d42b41d088f1 1-45
+src/datacell/sparse_dmq_datacell.cpp
+  s_f37ee119f37e39::t_1cdd41f9d0beef 62-66
+src/impl/searcher/sindi_parallel_search.cpp
+  s_f37ee119f37e39::t_5e1137303dc18d 32,44-83,182,185,188,191-192,200-201,210,241,257,265,270-271,280-294,305-306,315-316,318-319,321-322,324,333,361-377,379-381,385-393,515-617,765-780,805-826,833-834
+  s_f37ee119f37e39::t_155b67c9fc1392 336
+  s_f37ee119f37e39::t_ea006f7829adfe 9-20,40,43,85,87-167,212,243,249,259,274,297-304,307-308,317,320,323,325-332,334-335,337-360,378,382-384,394-487,489,498-513,618-764,781-804,836
+  s_f37ee119f37e39::t_14188f7ddf84d9 488,490-497
+src/impl/pipnn/pipnn_incremental.cpp
+  s_f37ee119f37e39::t_86b1ea2ac846be 68,91
+src/impl/searcher/sindi_parallel_search.h
+  s_f37ee119f37e39::t_7abe0c9e036660 6,17-69,71-99,107-132
+  s_f37ee119f37e39::t_8ba0ada21cbf13 16,70,100-106,138-159
+src/datacell/sparse_vector_datacell.inl
+  s_f37ee119f37e39::t_06e5ca8f72d375 165
+  s_f37ee119f37e39::t_3580504a9327c9 40-42,54-61,66,70-71,97-98,149-152,154-164,167-175,240-241,337-338
+  s_f37ee119f37e39::t_1d11664931b1b9 166
+src/impl/searcher/CMakeLists.txt
+  s_f37ee119f37e39::t_605d20078c8be8 28-29,32
+  s_f37ee119f37e39::t_c38d94da05888c 30-31
+src/algorithm/sindi_v2/sindi_v2_parallel_search.cpp
+  s_f37ee119f37e39::t_0e59a6bc9ed043 1-128,136-150,158-162,164-210,234-316,332-348
+  s_f37ee119f37e39::t_6c96736f4ec441 129-135,151-157,163,211-233,317-331
+docs/docs/en/src/indexes/sindi.md
+  s_f37ee119f37e39::t_960bfd3e49d17f 427-438
+docs/docs/zh/src/indexes/sindi.md
+  s_f37ee119f37e39::t_0adce7d4b08f0c 379-390
+src/datacell/immutable_sindi_term_datacell.cpp
+  s_f37ee119f37e39::t_f3aa6517c22286 369-371
+src/factory/search_resource.cpp
+  s_f37ee119f37e39::t_9f6bb6955e660b 16,41-51,53-58,69-82,84-88,90-105
+src/datacell/sindi_search_term_datacell.h
+  s_f37ee119f37e39::t_a6fb8ac2023292 134-135
+src/impl/pipnn/pipnn_graph_builder.cpp
+  s_f37ee119f37e39::t_0357dd3e4082ab 23,79-86,772,780,1171
+src/datacell/sparse_read_execution.h
+  s_f37ee119f37e39::t_a8ea6a8238d4a9 1-22,30-44
+  s_f37ee119f37e39::t_593bf00e0c1630 23-29
+src/impl/searcher/search_execution_demand.cpp
+  s_f37ee119f37e39::t_6324269aa787af 1-272
+src/factory/search_execution_demand_test.cpp
+  s_f37ee119f37e39::t_b4c284b4e26dfb 1-398
+include/vsag/search_resource.h
+  s_f37ee119f37e39::t_008e4cf07d060a 17,21-37,49-53
+src/algorithm/sindi/sindi_parallel_search_test.cpp
+  s_f37ee119f37e39::t_cdb792d02b775d 306-308,359-361,785-788,882-884,888-890
+  s_f37ee119f37e39::t_6ec80ee5cb86cf 4,33
+src/algorithm/sindi_v2/sindi_v2_parameter.h
+  s_f37ee119f37e39::t_4ac33319db2f05 94-100
+src/datacell/sparse_read_execution.cpp
+  s_f37ee119f37e39::t_31f9308b64863d 85,87,90-91,97-98
+  s_f37ee119f37e39::t_a09d938649343b 1-7,9-20,56-61,68-77,82-84,99-108,112-113,123,125-127,131-133,143-161,167-186,192-196,201-205
+  s_f37ee119f37e39::t_e09d19af4cab4d 8,21-55,62-67,78-81,86,88-89,92-96,109-111,114-122,124,128-130,134-142,162-166,187-191,197-200
+src/factory/search_resource_test.cpp
+  s_f37ee119f37e39::t_462130703bf870 5-6,75-161,163-173,175-178,180-202,205-216
+  s_f37ee119f37e39::t_435a1e49413176 162,174,179,203-204
+src/datacell/sparse_vector_datacell_test.cpp
+  s_f37ee119f37e39::t_213bb6f47562ec 756,767
+  s_f37ee119f37e39::t_7075263149467a 24,28,754-755,757-766,768-784,789-801,804-808,817-821,825-828
+  s_f37ee119f37e39::t_4dd567300e9fa1 785-788,802-803,809-816,822-824
+src/datacell/sparse_vector_datacell.h
+  s_f37ee119f37e39::t_d24283528e350f 28,32
+src/algorithm/sindi_v2/sindi_v2_parameter.cpp
+  s_f37ee119f37e39::t_b99e9d095eea94 20,22,375-397,465-470
+src/impl/searcher/search_execution_demand.h
+  s_f37ee119f37e39::t_4492568d8d6929 1-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a5c2765f3d4146d10567e0bfd7e89c00429d3b3f",
+  "prompts": {},
+  "sessions": {
+    "s_f37ee119f37e39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e3b3-f61e-70a3-b5a6-26dd0876bf72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <binggozhan@163.com>"
+    }
+  }
+}
