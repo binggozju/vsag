@@ -1,0 +1,21 @@
+docs/docs/en/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_57b82a1eb1089d 222-227
+docs/docs/zh/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_47be67b13a3837 201-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b731132cb5cf5d3149d9248dc6017a721abd73ec",
+  "prompts": {},
+  "sessions": {
+    "s_f37ee119f37e39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e3b3-f61e-70a3-b5a6-26dd0876bf72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <binggozhan@163.com>"
+    }
+  }
+}
