@@ -1,0 +1,31 @@
+docs/docs/en/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_456274203ae8cf 215-218
+docs/docs/zh/src/indexes/sindi_v2.md
+  s_f37ee119f37e39::t_0e0a367bff0760 194-196,198
+src/algorithm/sindi_v2/sindi_v2_parallel_search_test.cpp
+  s_f37ee119f37e39::t_0c2d32739042af 1075-1253
+src/datacell/immutable_sindi_term_datacell.cpp
+  s_f37ee119f37e39::t_27df4f0fc58e4f 354-356,379-381
+src/datacell/immutable_sindi_term_datacell_test.cpp
+  s_f37ee119f37e39::t_944241fb03af5d 383-476
+src/datacell/sindi_search_term_datacell.h
+  s_f37ee119f37e39::t_d5ac8ef438ca78 128,132-164,167-169
+src/impl/searcher/sindi_parallel_search.cpp
+  s_f37ee119f37e39::t_e94ea31c89f1be 538,601-605
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0d2b9cc3e8070b2ae44b5fab596b5f2ae8bd00e",
+  "prompts": {},
+  "sessions": {
+    "s_f37ee119f37e39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1e3b3-f61e-70a3-b5a6-26dd0876bf72",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <binggozhan@163.com>"
+    }
+  }
+}
