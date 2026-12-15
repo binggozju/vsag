@@ -1,0 +1,52 @@
+src/datacell/immutable_sindi_term_datacell.cpp
+  s_2439711d676b1d::t_fdcbbd8443c057 26,359-360,362-364,366-370
+  s_2439711d676b1d::t_03900e69e5a09d 361
+  s_2439711d676b1d::t_1286dd10af9c63 365
+src/impl/searcher/sindi_parallel_search.cpp
+  s_2439711d676b1d::t_fdcbbd8443c057 396,786-790,792-798
+  s_2439711d676b1d::t_1286dd10af9c63 791
+  s_2439711d676b1d::t_03900e69e5a09d 480-481
+src/impl/searcher/sindi_parallel_search.h
+  s_2439711d676b1d::t_1286dd10af9c63 70
+  s_2439711d676b1d::t_fdcbbd8443c057 71-74,135
+src/algorithm/sindi_v2/sindi_v2_parallel_search.h
+  s_2439711d676b1d::t_fdcbbd8443c057 34-38
+src/datacell/sindi_search_term_datacell.h
+  s_2439711d676b1d::t_fdcbbd8443c057 172-173,175-176,178-179
+  s_2439711d676b1d::t_1286dd10af9c63 174
+  s_2439711d676b1d::t_05486b5eb90e81 177
+src/algorithm/sindi_v2/sindi_v2_parallel_search.cpp
+  s_2439711d676b1d::t_1286dd10af9c63 163
+  s_2439711d676b1d::t_fdcbbd8443c057 164-167,296-301
+src/algorithm/sindi_v2/sindi_v2_parallel_search_test.cpp
+  s_2439711d676b1d::t_cc925fa441a33e 460-462
+  s_2439711d676b1d::t_d47ccca3ea6455 448,453-454,464-467,479-480
+  s_2439711d676b1d::t_1286dd10af9c63 449-452,463
+  s_2439711d676b1d::t_03900e69e5a09d 455-459
+src/algorithm/sindi_v2/sindi_v2.cpp
+  s_2439711d676b1d::t_fdcbbd8443c057 977
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "26832d3688c51218ca395d29b63488372eeeab11",
+  "prompts": {},
+  "sessions": {
+    "s_2439711d676b1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277c4-5757-74f1-921c-16d26b85ad40",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "binggozju <yebing.zyb@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_03900e69e5a09d": 38,
+    "t_05486b5eb90e81": 38,
+    "t_1286dd10af9c63": 38,
+    "t_cc925fa441a33e": 38,
+    "t_d47ccca3ea6455": 38,
+    "t_fdcbbd8443c057": 38
+  }
+}
