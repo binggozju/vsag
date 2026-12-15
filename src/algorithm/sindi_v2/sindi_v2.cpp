@@ -974,6 +974,7 @@ SINDIV2::knn_search(const DatasetPtr& query,
     SindiParallelStatistics partition_diagnostics;
     partition_diagnostics.profile_search = execution.enabled;
     SindiParallelState partition_state;
+    partition_state.profile_window_detail = execution.enabled;
     partition_state.diagnostics = &partition_diagnostics;
     const bool partition_eligible =
         search_param.window_parallelism > 1 and search_resources_ and immutable_enabled_ and

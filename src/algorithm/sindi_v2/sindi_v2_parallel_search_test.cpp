@@ -445,6 +445,26 @@ TEST_CASE("SINDIV2 partitions preserve scores when every local candidate fits",
             REQUIRE(common.search_resources_->callers == 0);
         }
     }
+    SECTION("window phase profiling preserves results and counts query-term probes") {
+        const bool absent_term = GENERATE(false, true);
+        if (absent_term) {
+            query_terms[1] = 7;
+        }
+        const auto result = index.KnnSearch(query, 5, request(4, 0), nullptr);
+        SameResults(result, index.KnnSearch(query, 5, request(1, 0), nullptr));
+        const auto stats = result->GetStatistics({"sindi_v2_window_term_lookup_sum_us",
+                                                  "sindi_v2_window_posting_accumulate_sum_us",
+                                                  "sindi_v2_window_term_lookup_probes",
+                                                  "sindi_v2_window_term_lookup_hits",
+                                                  "sindi_v2_compute_sum_us"});
+        // Global remapping removes unknown terms before the window search begins.
+        const auto expected_probes = absent_term && parameters->remap_term_ids ? 8 : 16;
+        REQUIRE(std::stoull(stats[2]) == expected_probes);
+        REQUIRE(std::stoull(stats[3]) == (absent_term ? 8 : 16));
+        REQUIRE(std::stod(stats[0]) >= 0);
+        REQUIRE(std::stod(stats[1]) >= 0);
+        REQUIRE(std::stod(stats[0]) + std::stod(stats[1]) <= std::stod(stats[4]));
+    }
     SECTION("basic execution counters remain available without timed profiling") {
         auto options = JsonType::Parse(request(4, 0));
         options["sindi_v2"]["profile_search"].SetBool(false);
@@ -456,6 +476,8 @@ TEST_CASE("SINDIV2 partitions preserve scores when every local candidate fits",
         REQUIRE(stats[0] == "false");
         REQUIRE(stats[1] == "8");
         REQUIRE(stats[2] == "8");
+        const auto detail = result->GetStatistics({"sindi_v2_window_term_lookup_probes"});
+        REQUIRE(detail[0].empty());
         REQUIRE(common.search_resources_->busy == 0);
     }
     SECTION("ordinary filters cannot silently stand in for independent evaluators") {

@@ -169,6 +169,14 @@ struct SindiQueryContext {
     bool scratch_ranges_available{false};
     bool has_untracked_approximate_evaluations{false};
     bool profile_work{false};
+    // Invocation totals owned by one execution slot; retained across fair-executor yields.
+    bool profile_window_detail{false};
+    bool window_detail_available{false};
+    uint64_t term_lookup_ns{0};
+    uint64_t posting_accumulate_ns{0};
+    // One probe per pruned query term and window, not per binary-search comparison.
+    uint64_t term_lookup_probes{0};
+    uint64_t term_lookup_hits{0};
     uint64_t scanned_postings{0};
     mutable SparseEvaluationTracker candidate_tracker;
 };

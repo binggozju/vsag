@@ -23,6 +23,7 @@
 #include "datacell/sindi_datacell_utils.h"
 #include "impl/reasoning/reasoning_context.h"
 #include "simd/fp16_simd.h"
+#include "sparse_query_profile.h"
 #include "vsag_exception.h"
 
 namespace vsag {
@@ -355,7 +356,18 @@ ImmutableSindiTermDataCell::QueryWindow(float* dists,
         query_context.scratch_ranges_available = true;
     }
     auto& mapped_terms = query_context.mapped_query_terms;
-    this->map_query_terms(window, computer, mapped_terms);
+    {
+        QueryProfileTimer timer(query_context.profile_window_detail ? &query_context.term_lookup_ns
+                                                                    : nullptr);
+        this->map_query_terms(window, computer, mapped_terms);
+    }
+    if (query_context.profile_window_detail) {
+        query_context.window_detail_available = true;
+        query_context.term_lookup_probes += computer->pruned_len_;
+        query_context.term_lookup_hits += mapped_terms.size();
+    }
+    QueryProfileTimer accumulate_timer(
+        query_context.profile_window_detail ? &query_context.posting_accumulate_ns : nullptr);
     for (uint32_t pos = 0; pos < mapped_terms.size(); ++pos) {
         const auto local_term = mapped_terms[pos].first;
         const auto query_term = mapped_terms[pos].second;

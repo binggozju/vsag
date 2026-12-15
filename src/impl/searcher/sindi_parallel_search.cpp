@@ -393,6 +393,7 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
             }
             slots[i] = std::make_unique<Slot>(request, state.map_filter(filter));
             slots[i]->context.profile_work = profile_search;
+            slots[i]->context.profile_window_detail = profile_search && state.profile_window_detail;
         }
     }
     auto heap_allocator = SafeAllocator::FactoryDefaultAllocator();
@@ -476,6 +477,8 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
                     slots[id]->filter = std::move(mapped);
                 }
                 slots[id]->context.profile_work = profile_search;
+                slots[id]->context.profile_window_detail =
+                    profile_search && state.profile_window_detail;
             }
             auto& slot = *slots[id];
             while (not state.Stopped()) {
@@ -780,6 +783,19 @@ SearchSindiPartitions(const SindiPartitionSearchRequest& request,
         diagnostics->wait_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                    SindiParallelState::Clock::now() - wait_start)
                                    .count();
+        if (state.profile_window_detail) {
+            for (uint64_t i = 0; i < slots.size(); ++i) {
+                if (slots[i]) {
+                    auto& out = diagnostics->slots[i];
+                    const auto& context = slots[i]->context;
+                    out.window_detail_available = context.window_detail_available;
+                    out.term_lookup_ns = context.term_lookup_ns;
+                    out.posting_accumulate_ns = context.posting_accumulate_ns;
+                    out.term_lookup_probes = context.term_lookup_probes;
+                    out.term_lookup_hits = context.term_lookup_hits;
+                }
+            }
+        }
     }
     if (fair) {
         state.granted = peak.load();

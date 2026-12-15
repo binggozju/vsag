@@ -160,6 +160,11 @@ SindiV2SearchProfile::CapturePartitions(const SindiParallelState& state) noexcep
             partition_statistics[i] = diagnostics->partitions[i];
         }
         for (const auto& slot : diagnostics->slots) {
+            window_detail_available |= slot.window_detail_available;
+            term_lookup_ns += slot.term_lookup_ns;
+            posting_accumulate_ns += slot.posting_accumulate_ns;
+            term_lookup_probes += slot.term_lookup_probes;
+            term_lookup_hits += slot.term_lookup_hits;
             helper_prepare_ns += slot.prepare_ns;
             computed_windows += slot.computed;
             attempted_windows += slot.attempted;
@@ -288,6 +293,12 @@ SindiV2SearchProfile::Dump(const SearchStatistics& statistics) const {
         }
         us("sindi_v2_join_wait_us", wait_ns);
         us("sindi_v2_compute_sum_us", compute_sum_ns);
+        if (parallel && window_detail_available) {
+            us("sindi_v2_window_term_lookup_sum_us", term_lookup_ns);
+            us("sindi_v2_window_posting_accumulate_sum_us", posting_accumulate_ns);
+            json["sindi_v2_window_term_lookup_probes"].SetUint64(term_lookup_probes);
+            json["sindi_v2_window_term_lookup_hits"].SetUint64(term_lookup_hits);
+        }
         us("sindi_v2_compute_max_us", compute_max_ns);
         constexpr std::array<const char*, 6> buckets{
             "lt_50us", "50_200us", "200_1000us", "1000_5000us", "5000_20000us", "ge_20000us"};

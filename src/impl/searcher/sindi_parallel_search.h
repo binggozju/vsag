@@ -67,6 +67,11 @@ struct SindiParallelPlan {
 };
 
 struct SindiSlotStatistics {
+    bool window_detail_available{false};
+    uint64_t term_lookup_ns{0};
+    uint64_t posting_accumulate_ns{0};
+    uint64_t term_lookup_probes{0};
+    uint64_t term_lookup_hits{0};
     uint64_t prepare_ns{0};
     uint64_t computed{0};
     uint64_t attempted{0};
@@ -127,6 +132,7 @@ struct SindiParallelState {
     double ratio{2};
     uint64_t planning_topk{0};
     bool clear_window_scratch{false};
+    bool profile_window_detail{false};
     // Borrowed until SearchSindiPartitions drains. Null keeps the original
     // SINDI path free of the optional diagnostics allocations and counters.
     SindiParallelStatistics* diagnostics{nullptr};
