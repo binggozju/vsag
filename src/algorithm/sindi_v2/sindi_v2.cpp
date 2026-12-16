@@ -1201,9 +1201,13 @@ SINDIV2::search_impl(const SparseTermComputerPtr& computer,
         return true;
     };
 
-    const bool memory_postings =
-        std::dynamic_pointer_cast<ImmutableSindiTermDataCell>(term_datacell_) != nullptr;
+    const auto* immutable = dynamic_cast<const ImmutableSindiTermDataCell*>(term_datacell_.get());
+    const bool memory_postings = immutable != nullptr;
     profile.scan_postings_available = memory_postings;
+    if (profile.enabled && immutable != nullptr) {
+        profile.h1_mode = immutable->H1Mode();
+        profile.h1_bytes = immutable->H1Bytes();
+    }
     profile.parallel = parallel != nullptr;
     profile.fallback = profile.parallel         ? "none"
                        : profile.requested == 1 ? "disabled"

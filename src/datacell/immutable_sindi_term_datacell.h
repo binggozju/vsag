@@ -45,6 +45,16 @@ public:
                                QuantizationParamsPtr quantization_params,
                                Allocator* allocator);
 
+    char
+    H1Mode() const {
+        return h1_mode_;
+    }
+
+    uint64_t
+    H1Bytes() const {
+        return h1_bytes_;
+    }
+
     void
     Reserve(uint32_t window_count);
 
@@ -180,6 +190,10 @@ private:
     uint32_t value_code_size_{sizeof(float)};
     QuantizationParamsPtr quantization_params_;
     Allocator* allocator_{nullptr};
+    // Must outlive windows_, including during replacement and exception unwinding.
+    std::unique_ptr<Allocator> h1_arena_;
+    char h1_mode_{'A'};
+    uint64_t h1_bytes_{0};
     Vector<ImmutableSINDIWindow> windows_;
 };
 

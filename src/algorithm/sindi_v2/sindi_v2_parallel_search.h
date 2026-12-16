@@ -31,6 +31,8 @@ struct SindiV2SearchProfile {
     uint64_t worker_cpu_ns{0};
     bool worker_cpu_available{true};
     bool parallel{false};
+    char h1_mode{0};
+    uint64_t h1_bytes{0};
     bool window_detail_available{false};
     uint64_t term_lookup_ns{0};
     uint64_t posting_accumulate_ns{0};

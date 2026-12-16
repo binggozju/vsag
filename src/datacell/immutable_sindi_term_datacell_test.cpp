@@ -21,6 +21,7 @@
 #include <sstream>
 #include <vector>
 
+#include "datacell/sindi_window_arena.h"
 #include "impl/allocator/safe_allocator.h"
 #include "storage/stream_reader.h"
 #include "storage/stream_writer.h"
@@ -174,6 +175,20 @@ TEST_CASE("ImmutableSindiTermDataCell rejects malformed staging windows",
     REQUIRE(destination.GetWindowCount() == 0);
 }
 
+#ifdef __linux__
+TEST_CASE("SINDI H1 mapping owns aligned bounded storage", "[ImmutableSindiTermDataCell]") {
+    SindiWindowArena arena(128);
+    REQUIRE_THROWS_AS(SindiWindowArena::AddArray(0, UINT64_MAX, 2), std::bad_alloc);
+    REQUIRE_THROWS_AS(SindiWindowArena::AddArray(UINT64_MAX, 1, 1), std::bad_alloc);
+    auto* first = arena.Allocate(3);
+    auto* second = arena.Allocate(7);
+    REQUIRE(first != second);
+    REQUIRE(reinterpret_cast<uintptr_t>(second) % alignof(std::max_align_t) == 0);
+    REQUIRE_THROWS_AS(arena.Allocate(128), std::bad_alloc);
+    REQUIRE_THROWS_AS(arena.Reallocate(first, 4), std::bad_alloc);
+}
+#endif
+
 TEST_CASE("ImmutableSindiTermDataCell term-first memory load uses exact capacity",
           "[ut][SINDIV2][ImmutableSindiTermDataCell]") {
     constexpr uint32_t term_id_limit = 16;
@@ -227,6 +242,12 @@ TEST_CASE("ImmutableSindiTermDataCell term-first memory load uses exact capacity
         restored.DeserializeTermLayout(reader, 3, document_terms.size());
         REQUIRE(reader.GetCursor() == writer.GetCursor());
         REQUIRE(restored.GetWindowCount() == 3);
+        REQUIRE(restored.H1Mode() == SindiWindowArena::Mode());
+        REQUIRE((restored.H1Bytes() > 0) == (restored.H1Mode() != 'A'));
+        stream.seekg(0, std::ios::beg);
+        IOStreamReader reload(stream);
+        restored.DeserializeTermLayout(reload, 3, document_terms.size());
+        REQUIRE(reload.GetCursor() == writer.GetCursor());
 
         for (const auto& window : restored.GetWindows()) {
             REQUIRE(window.sorted_global_terms.capacity() == window.sorted_global_terms.size());

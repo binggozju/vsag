@@ -277,6 +277,10 @@ SindiV2SearchProfile::Dump(const SearchStatistics& statistics) const {
         }
     }
     if (enabled) {
+        if (h1_mode != 0) {
+            json["sindi_v2_h1_mode"].SetString(std::string(1, h1_mode));
+            json["sindi_v2_h1_bytes"].SetUint64(h1_bytes);
+        }
         us("sindi_v2_prepare_us", prepare_ns);
         us(parallel ? "sindi_v2_partition_wall_us" : "sindi_v2_batch_wall_us", batch_ns);
         if (!parallel) {
