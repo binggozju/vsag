@@ -1,0 +1,31 @@
+src/algorithm/sindi_v2/sindi_v2.cpp
+  s_2439711d676b1d::t_bd3fb0030ff745 1204-1205,1207-1210
+src/algorithm/sindi_v2/sindi_v2_parallel_search.cpp
+  s_2439711d676b1d::t_180f705df95126 280-283
+src/algorithm/sindi_v2/sindi_v2_parallel_search.h
+  s_2439711d676b1d::t_7c00ef7b1fc32e 34-35
+src/datacell/immutable_sindi_term_datacell.cpp
+  s_2439711d676b1d::t_a7d48774279223 24,907-910,970-984,988,1154-1160
+src/datacell/immutable_sindi_term_datacell.h
+  s_2439711d676b1d::t_af65939b1b5426 48-57,193-196
+src/datacell/immutable_sindi_term_datacell_test.cpp
+  s_2439711d676b1d::t_6527a9b9a74b1a 24,178-191,245-250
+src/datacell/sindi_window_arena.h
+  s_2439711d676b1d::t_6ae1f2031718d7 1-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "563be5d4c4a102b4680ab72620a235312b354279",
+  "prompts": {},
+  "sessions": {
+    "s_2439711d676b1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277c4-5757-74f1-921c-16d26b85ad40",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "binggozju <yebing.zyb@antgroup.com>"
+    }
+  }
+}
