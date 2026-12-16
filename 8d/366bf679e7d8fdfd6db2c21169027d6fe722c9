@@ -1,0 +1,29 @@
+src/algorithm/sindi_v2/sindi_v2.cpp
+  s_2439711d676b1d::t_bbc7a2440501e4 595,718,722,724,907,909,930-932,1460,1462,1478-1480,1659,1661,1667-1669
+src/algorithm/sindi_v2/sindi_v2.h
+  s_2439711d676b1d::t_38b8333bdccb50 285
+src/algorithm/sindi_v2/sindi_v2_lock_profile.h
+  s_2439711d676b1d::t_36d7a187620046 1-114
+src/algorithm/sindi_v2/sindi_v2_parallel_search.cpp
+  s_2439711d676b1d::t_f66910b75e146a 280-289
+src/algorithm/sindi_v2/sindi_v2_parallel_search.h
+  s_2439711d676b1d::t_5365bf488562fd 14,35
+src/algorithm/sindi_v2/sindi_v2_parallel_search_test.cpp
+  s_2439711d676b1d::t_fd5ad901783056 1276-1306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "8d366bf679e7d8fdfd6db2c21169027d6fe722c9",
+  "prompts": {},
+  "sessions": {
+    "s_2439711d676b1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277c4-5757-74f1-921c-16d26b85ad40",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "binggozju <yebing.zyb@antgroup.com>"
+    }
+  }
+}
