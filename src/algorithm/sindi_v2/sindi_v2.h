@@ -282,6 +282,7 @@ private:
 
 private:
     mutable std::shared_mutex global_mutex_;
+    SindiV2AddHistory add_history_;
 
     uint32_t term_id_limit_{0};
     uint32_t window_size_{0};

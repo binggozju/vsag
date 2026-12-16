@@ -277,6 +277,16 @@ SindiV2SearchProfile::Dump(const SearchStatistics& statistics) const {
         }
     }
     if (enabled) {
+        if (lock_profile.recorded) {
+            us("sindi_v2_before_read_lock_us", lock_profile.before_ns);
+            us("sindi_v2_read_lock_wait_us", lock_profile.wait_ns);
+            us("sindi_v2_add_overlap_us", lock_profile.add_ns);
+            us("sindi_v2_add_sort_overlap_us", lock_profile.sort_ns);
+            us("sindi_v2_add_memory_overlap_us", lock_profile.memory_ns);
+            us("sindi_v2_add_max_hold_us", lock_profile.max_hold_ns);
+            json["sindi_v2_add_overlap_count"].SetUint64(lock_profile.count);
+            json["sindi_v2_add_history_truncated"].SetBool(lock_profile.truncated);
+        }
         if (h1_mode != 0) {
             json["sindi_v2_h1_mode"].SetString(std::string(1, h1_mode));
             json["sindi_v2_h1_bytes"].SetUint64(h1_bytes);

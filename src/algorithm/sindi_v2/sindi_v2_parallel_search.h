@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 
+#include "algorithm/sindi_v2/sindi_v2_lock_profile.h"
 #include "algorithm/sindi_v2/sindi_v2_parameter.h"
 #include "datacell/sindi_search_term_datacell.h"
 #include "datacell/sparse_read_execution.h"
@@ -31,6 +32,7 @@ struct SindiV2SearchProfile {
     uint64_t worker_cpu_ns{0};
     bool worker_cpu_available{true};
     bool parallel{false};
+    SindiV2LockProfile lock_profile;
     char h1_mode{0};
     uint64_t h1_bytes{0};
     bool window_detail_available{false};

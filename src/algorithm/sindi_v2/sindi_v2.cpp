@@ -592,6 +592,7 @@ SINDIV2::init_quantization_params_from_pruned_vectors(const DatasetPtr& base) {
 std::vector<int64_t>
 SINDIV2::Add(const DatasetPtr& base) {
     std::scoped_lock wlock(this->global_mutex_);
+    SindiV2AddHistory::Writer writer(add_history_);
 
     CHECK_ARGUMENT(not immutable_enabled_, "immutable SINDIV2 does not support Add");
     CHECK_ARGUMENT(  // NOLINT(readability-simplify-boolean-expr)
@@ -714,10 +715,13 @@ SINDIV2::Add(const DatasetPtr& base) {
     metadata_filter_.CommitBuild(
         std::move(metadata_build), first_inner_id, static_cast<uint32_t>(cur_element_count_));
 
+    writer.span.sort = SindiV2AddHistory::Clock::now();
     for (int64_t window = first_affected_window; window <= last_affected_window; ++window) {
         mutable_term_datacell->SortByValue(static_cast<uint32_t>(window));
     }
+    writer.span.memory = SindiV2AddHistory::Clock::now();
     this->cal_memory_usage();
+    writer.span.after_memory = SindiV2AddHistory::Clock::now();
     return failed_ids;
 }
 
@@ -900,7 +904,9 @@ SINDIV2::knn_search(const DatasetPtr& query,
                     const FilterPtr& filter,
                     Allocator* allocator,
                     SindiV2SearchProfile::Clock::time_point entry_time) const {
+    const auto lock_start = SindiV2AddHistory::Clock::now();
     std::shared_lock rlock(this->global_mutex_);
+    const auto lock_acquired = SindiV2AddHistory::Clock::now();
     auto* search_allocator = allocator != nullptr ? allocator : allocator_;
     const auto threshold = ParseSearchThreshold(parameters);
 
@@ -921,6 +927,9 @@ SINDIV2::knn_search(const DatasetPtr& query,
     SINDIV2SearchParameter search_param;
     search_param.FromJson(JsonType::Parse(parameters));
     auto execution = make_sindi_v2_profile(search_param, entry_time);
+    if (execution.enabled && !immutable_enabled_) {
+        execution.lock_profile = add_history_.Measure(entry_time, lock_start, lock_acquired);
+    }
     SindiV2FailureDiagnostics failure_diagnostics(execution, statistics);
     SindiCpuTimer caller_cpu_timer(execution.profile_cpu, execution.caller_cpu);
     CHECK_ARGUMENT(k <= std::numeric_limits<int64_t>::max() / SPARSE_AMPLIFICATION_FACTOR,
@@ -1448,7 +1457,9 @@ SINDIV2::RangeSearch(const DatasetPtr& query,
                      const FilterPtr& filter,
                      int64_t limited_size) const {
     const auto entry_time = SindiV2SearchProfile::Clock::now();
+    const auto lock_start = SindiV2AddHistory::Clock::now();
     std::shared_lock rlock(this->global_mutex_);
+    const auto lock_acquired = SindiV2AddHistory::Clock::now();
     CHECK_ARGUMENT(radius >= 0.0F, "radius must be non-negative");
     CHECK_ARGUMENT(query->GetNumElements() == 1, "num of query should be 1");
     auto sparse_query = query->GetSparseVectors()[0];
@@ -1464,6 +1475,9 @@ SINDIV2::RangeSearch(const DatasetPtr& query,
     SINDIV2SearchParameter search_param;
     search_param.FromJson(JsonType::Parse(parameters));
     auto execution = make_sindi_v2_profile(search_param, entry_time);
+    if (execution.enabled && !immutable_enabled_) {
+        execution.lock_profile = add_history_.Measure(entry_time, lock_start, lock_acquired);
+    }
     SindiV2FailureDiagnostics failure_diagnostics(execution, statistics);
     SindiCpuTimer caller_cpu_timer(execution.profile_cpu, execution.caller_cpu);
     CHECK_ARGUMENT(  // NOLINT(readability-simplify-boolean-expr)
@@ -1642,12 +1656,17 @@ SINDIV2::SearchWithRequest(const SearchRequest& request) const {
     }
     const auto sparse_query = request.query_->GetSparseVectors()[0];
 
+    const auto lock_start = SindiV2AddHistory::Clock::now();
     std::shared_lock swr_lock(this->global_mutex_);
+    const auto lock_acquired = SindiV2AddHistory::Clock::now();
 
     SearchStatistics statistics;
     SINDIV2SearchParameter search_param;
     search_param.FromJson(JsonType::Parse(request.params_str_));
     auto execution = make_sindi_v2_profile(search_param, entry_time);
+    if (execution.enabled && !immutable_enabled_) {
+        execution.lock_profile = add_history_.Measure(entry_time, lock_start, lock_acquired);
+    }
     SindiV2FailureDiagnostics failure_diagnostics(execution, statistics);
     SindiCpuTimer caller_cpu_timer(execution.profile_cpu, execution.caller_cpu);
 
